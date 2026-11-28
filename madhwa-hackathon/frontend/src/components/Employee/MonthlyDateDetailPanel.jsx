@@ -9,11 +9,12 @@ import notificationService from '../../utils/notificationService';
 import { sendEmployeeEventNotification } from '../../utils/adminApi';
 import {
   MEAL_KEYS,
-  createEmptyMealItemsMap,
+  createEmptyMealChoices,
+  getMealChoicesFromSelection,
   normalizeMealItemsForSelection,
-  toggleMealItemHighlight,
-  confirmCategorySelection,
-  buildBookingPayload
+  buildBookingPayload,
+  buildCancelledPayload,
+  getSelectedMealLabels
 } from '../../utils/mealSelectionUtils';
 import {
   X,
@@ -31,6 +32,7 @@ import {
   Ban,
   Info,
   Check,
+  Plus,
   History
 } from 'lucide-react';
 import './MonthlyDateDetailPanel.css';
@@ -63,43 +65,26 @@ const MonthlyDateDetailPanel = ({
   const isPastDate = Boolean(dateStr && dateStr < todayStr);
   const isSunday = Boolean(dateStr && isSundayDate(dateStr));
 
-  // Two-step item selection state per meal category:
-  // Step 1: highlightedItems (chips clicked by employee)
-  // Step 2: confirmedItems (locked in when employee clicks category "Select" button)
-  const [highlightedItems, setHighlightedItems] = useState(createEmptyMealItemsMap);
-  const [confirmedItems, setConfirmedItems] = useState(createEmptyMealItemsMap);
+  // Employees only choose whether they want each meal (yes/no).
+  // The admin's menu decides what is served.
+  const [mealChoices, setMealChoices] = useState(createEmptyMealChoices);
 
   const [saving, setSaving] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
-  // Sync initial item selections with active booking data
+  // Start from the employee's saved booking (all "no" when cancelled or none)
+  const savedChoices = useMemo(
+    () => getMealChoicesFromSelection(bookingData?.raw),
+    [bookingData]
+  );
+
   useEffect(() => {
-    if (bookingData && bookingData.status !== 'cancelled') {
-      const raw = bookingData.raw || {};
-      const savedSelectedItems = raw.selectedItems || {};
-      const next = createEmptyMealItemsMap();
-
-      MEAL_KEYS.forEach((key) => {
-        if (Array.isArray(savedSelectedItems[key])) {
-          next[key] = savedSelectedItems[key].filter(Boolean);
-        } else if (Array.isArray(raw[key])) {
-          next[key] = raw[key].filter(Boolean);
-        } else {
-          next[key] = [];
-        }
-      });
-
-      setHighlightedItems(next);
-      setConfirmedItems(next);
-    } else {
-      setHighlightedItems(createEmptyMealItemsMap());
-      setConfirmedItems(createEmptyMealItemsMap());
-    }
+    setMealChoices(savedChoices);
     setMessage({ type: '', text: '' });
     setShowCancelConfirm(false);
-  }, [bookingData, dateStr]);
+  }, [savedChoices, dateStr]);
 
   // Close drawer on Escape key press
   useEffect(() => {
@@ -256,26 +241,14 @@ const MonthlyDateDetailPanel = ({
     return { eligible: true };
   }, [bookingData, dateStr, todayStr, deadlineInfo]);
 
-  // Has changes compared to existing booking
+  // Has changes compared to the saved booking
   const hasFormChanges = useMemo(() => {
     if (isPastDate || isSunday) return false;
-    const raw = bookingData?.raw || {};
-    const savedSelectedItems = raw.selectedItems || {};
+    return MEAL_KEYS.some((key) => mealChoices[key] !== savedChoices[key]);
+  }, [mealChoices, savedChoices, isPastDate, isSunday]);
 
-    return MEAL_KEYS.some((key) => {
-      const prevItems = Array.isArray(savedSelectedItems[key])
-        ? savedSelectedItems[key].filter(Boolean)
-        : Array.isArray(raw[key])
-          ? raw[key].filter(Boolean)
-          : [];
-      const currItems = confirmedItems[key] || [];
-      if (prevItems.length !== currItems.length) return true;
-      return prevItems.some((val, idx) => val !== currItems[idx]);
-    });
-  }, [confirmedItems, bookingData, isPastDate, isSunday]);
-
-  // Step 1: Toggle individual food item highlight
-  const handleToggleItemHighlight = (mealKey, item) => {
+  // Toggle whether the employee wants a meal (yes/no)
+  const handleToggleMeal = (mealKey) => {
     if (isSunday) {
       showMessage('error', 'Sunday is a weekly holiday — meal selection is disabled.');
       return;
@@ -288,46 +261,12 @@ const MonthlyDateDetailPanel = ({
       showMessage('error', 'Cannot modify selection: Deadline has passed.');
       return;
     }
-    if (!item.available) {
-      showMessage('error', `"${item.name}" is currently unavailable.`);
+    if (!publishedMealItems[mealKey].some((i) => i.available)) {
+      showMessage('error', 'No menu has been set for this meal.');
       return;
     }
 
-    setHighlightedItems((prev) =>
-      toggleMealItemHighlight(prev, mealKey, item.name, item.available)
-    );
-  };
-
-  // Step 2: Confirm only the individually highlighted items for that category
-  const handleConfirmCategory = (mealKey) => {
-    if (isSunday) {
-      showMessage('error', 'Sunday is a weekly holiday — meal selection is disabled.');
-      return;
-    }
-    if (isPastDate) {
-      showMessage('error', 'Cannot modify selection: This date has already occurred.');
-      return;
-    }
-    if (deadlineInfo.passed) {
-      showMessage('error', 'Cannot modify selection: Deadline has passed.');
-      return;
-    }
-
-    const availableItems = publishedMealItems[mealKey].filter((i) => i.available);
-    if (availableItems.length === 0) {
-      showMessage('error', `Cannot select ${mealKey}: No available menu items.`);
-      return;
-    }
-
-    const highlighted = highlightedItems[mealKey] || [];
-    const alreadyConfirmed = confirmedItems[mealKey] || [];
-
-    if (highlighted.length === 0 && alreadyConfirmed.length === 0) {
-      showMessage('error', `Please click at least one ${mealKey} item first, then click Select.`);
-      return;
-    }
-
-    setConfirmedItems((prev) => confirmCategorySelection(highlightedItems, prev, mealKey));
+    setMealChoices((prev) => ({ ...prev, [mealKey]: !prev[mealKey] }));
   };
 
   const showMessage = (type, text) => {
@@ -335,7 +274,7 @@ const MonthlyDateDetailPanel = ({
     setTimeout(() => setMessage({ type: '', text: '' }), 5000);
   };
 
-  // Save / Update booking using ONLY confirmedItems
+  // Save / Update booking from the yes/no meal choices
   const handleSaveBooking = async () => {
     if (isSunday) {
       showMessage('error', 'Sunday is a weekly holiday — meal booking is disabled.');
@@ -354,12 +293,14 @@ const MonthlyDateDetailPanel = ({
       return;
     }
 
-    const totalConfirmedCount = MEAL_KEYS.reduce(
-      (sum, key) => sum + (confirmedItems[key]?.length || 0),
-      0
-    );
-    if (totalConfirmedCount === 0) {
-      showMessage('error', 'Please select items and click Select on at least one meal category.');
+    const selectedMealLabels = getSelectedMealLabels(mealChoices);
+    if (selectedMealLabels.length === 0) {
+      showMessage(
+        'error',
+        bookingData && bookingData.count > 0
+          ? 'Choose at least one meal, or use Cancel Booking to cancel this date.'
+          : 'Choose at least one meal to book.'
+      );
       return;
     }
 
@@ -371,7 +312,7 @@ const MonthlyDateDetailPanel = ({
         uid: currentUser.uid,
         email: currentUser.email || '',
         dateStr,
-        confirmedItems,
+        meals: mealChoices,
         isModified: Boolean(bookingData && bookingData.count > 0)
       });
 
@@ -383,12 +324,9 @@ const MonthlyDateDetailPanel = ({
 
       showMessage('success', 'Meal preferences saved successfully!');
       if (notificationService.isSupported() && Notification.permission === 'granted') {
-        notificationService.showConfirmationNotification(confirmedItems);
+        notificationService.showConfirmationNotification(mealChoices);
       }
 
-      const selectedMealLabels = MEAL_CONFIG
-        .filter(({ key }) => (confirmedItems[key]?.length || 0) > 0)
-        .map(({ label }) => label);
       sendEmployeeEventNotification({
         type: 'meal_submitted',
         date: dateStr,
@@ -402,13 +340,18 @@ const MonthlyDateDetailPanel = ({
       }
     } catch (err) {
       console.error('[MonthlyDateDetailPanel] Error saving booking:', err);
-      showMessage('error', 'Failed to save booking. Please try again.');
+      showMessage(
+        'error',
+        err?.code === 'permission-denied'
+          ? 'Booking for this date is closed.'
+          : 'Failed to save booking. Please try again.'
+      );
     } finally {
       setSaving(false);
     }
   };
 
-  // Cancel booking via secure backend Cloud Function
+  // Cancel booking (Firestore rules reject cancellations after the cutoff)
   const handleCancelBooking = async () => {
     if (cancelling) return;
 
@@ -425,33 +368,15 @@ const MonthlyDateDetailPanel = ({
     try {
       setCancelling(true);
 
-      const now = new Date();
-      const cancellationTimestamp = now.toISOString();
       const selectionRef = doc(db, 'mealSelections', dateStr, 'users', currentUser.uid);
 
-      // Preserve historical array types if present, otherwise use booleans per firestore.rules
-      const raw = bookingData?.raw || {};
-      const cancelledPayload = {
-        ...raw,
-        employeeId: currentUser.uid,
-        userId: currentUser.uid,
+      // All meals become false so no report counts a cancelled order;
+      // what was booked is kept in cancelledMeals for the history.
+      const cancelledPayload = buildCancelledPayload(bookingData?.raw || {}, {
+        uid: currentUser.uid,
         email: currentUser.email || '',
-        date: dateStr,
-        status: 'cancelled',
-        cancelledAt: cancellationTimestamp,
-        cancellationTimestamp,
-        cancellationDate: getLocalDateString(now),
-        cancellationTime: now.toLocaleTimeString('en-US', {
-          hour: 'numeric',
-          minute: '2-digit',
-          second: '2-digit',
-          hour12: true
-        }),
-        breakfast: Array.isArray(raw.breakfast) ? raw.breakfast : false,
-        lunch: Array.isArray(raw.lunch) ? raw.lunch : false,
-        snacks: Array.isArray(raw.snacks) ? raw.snacks : false,
-        dinner: Array.isArray(raw.dinner) ? raw.dinner : false
-      };
+        dateStr
+      });
 
       await setDoc(selectionRef, cancelledPayload, { merge: true });
 
@@ -460,10 +385,17 @@ const MonthlyDateDetailPanel = ({
         cancelledPayload
       );
 
-      setHighlightedItems(createEmptyMealItemsMap());
-      setConfirmedItems(createEmptyMealItemsMap());
+      setMealChoices(createEmptyMealChoices());
       setShowCancelConfirm(false);
       showMessage('success', 'Booking cancelled successfully.');
+
+      sendEmployeeEventNotification({
+        type: 'meal_cancelled',
+        date: dateStr,
+        meals: getSelectedMealLabels(cancelledPayload.cancelledMeals)
+      }).catch((err) => {
+        console.warn('[MonthlyDateDetailPanel] Cancellation push skipped:', err?.message || err);
+      });
 
       if (onBookingUpdated) {
         onBookingUpdated(dateStr, cancelledPayload);
@@ -471,7 +403,9 @@ const MonthlyDateDetailPanel = ({
     } catch (err) {
       console.error('[MonthlyDateDetailPanel] Error cancelling booking:', err);
       let errorMsg = 'Failed to cancel booking. Please try again.';
-      if (err?.code === 'functions/failed-precondition' || err?.code === 'failed-precondition') {
+      if (err?.code === 'permission-denied') {
+        errorMsg = 'Cancellation is closed for this date.';
+      } else if (err?.code === 'functions/failed-precondition' || err?.code === 'failed-precondition') {
         errorMsg = err.message || 'Cancellation deadline has passed.';
       } else if (err?.code === 'functions/unauthenticated' || err?.code === 'unauthenticated') {
         errorMsg = 'You must be signed in to cancel a booking.';
@@ -571,7 +505,7 @@ const MonthlyDateDetailPanel = ({
             <span className="section-subtitle">
               {isPastDate 
                 ? 'Review meals and past pre-orders for this date'
-                : 'Select available meals to pre-order for canteen preparation'}
+                : 'Choose which meals you want — the menu is set by the canteen'}
             </span>
           </div>
 
@@ -580,19 +514,13 @@ const MonthlyDateDetailPanel = ({
               const items = publishedMealItems[key];
               const availableItems = items.filter((i) => i.available);
               const isPublished = availableItems.length > 0;
-              const highlighted = highlightedItems[key] || [];
-              const confirmed = confirmedItems[key] || [];
-              const isConfirmed = confirmed.length > 0;
-              const hasPendingDiff =
-                highlighted.length !== confirmed.length ||
-                highlighted.some((val, idx) => val !== confirmed[idx]);
-              const isPreordered = bookingData?.status !== 'cancelled' && 
-                (bookingData?.raw?.[key] === true || (Array.isArray(bookingData?.raw?.[key]) && bookingData.raw[key].length > 0) || (bookingData?.meals || []).includes(key));
+              const isChosen = mealChoices[key] === true;
+              const isPreordered = savedChoices[key] === true;
 
               return (
-                <div 
-                  key={key} 
-                  className={`meal-row-card ${isConfirmed ? 'is-selected' : ''} ${!isPublished ? 'is-unpublished' : ''} ${isPastDate ? 'is-past-card' : ''}`}
+                <div
+                  key={key}
+                  className={`meal-row-card ${isChosen ? 'is-selected' : ''} ${!isPublished ? 'is-unpublished' : ''} ${isPastDate ? 'is-past-card' : ''}`}
                 >
                   <div className="meal-row-header">
                     <div className="meal-title-group">
@@ -607,7 +535,7 @@ const MonthlyDateDetailPanel = ({
                       </div>
                     </div>
 
-                    {/* Step 2: Category Select / Confirm button */}
+                    {/* Yes/No toggle for this meal */}
                     <div className="meal-selection-control">
                       {isPastDate ? (
                         isPreordered ? (
@@ -626,18 +554,14 @@ const MonthlyDateDetailPanel = ({
                       ) : isPublished ? (
                         <button
                           type="button"
-                          className={`category-select-btn ${isConfirmed && !hasPendingDiff ? 'is-confirmed' : ''}`}
+                          className={`category-select-btn ${isChosen ? 'is-confirmed' : ''}`}
                           disabled={isSunday || deadlineInfo.passed || saving || cancelling}
-                          onClick={() => handleConfirmCategory(key)}
+                          onClick={() => handleToggleMeal(key)}
+                          aria-pressed={isChosen}
+                          aria-label={`${isChosen ? 'Remove' : 'Add'} ${label}`}
                         >
-                          <Check size={13} />
-                          <span>
-                            {isConfirmed && !hasPendingDiff
-                              ? `Confirmed (${confirmed.length})`
-                              : highlighted.length === 0 && isConfirmed
-                                ? 'Clear'
-                                : 'Select'}
-                          </span>
+                          {isChosen ? <Check size={13} /> : <Plus size={13} />}
+                          <span>{isChosen ? `${label} added` : `Add ${label}`}</span>
                         </button>
                       ) : (
                         <span className="unpublished-badge">
@@ -647,7 +571,7 @@ const MonthlyDateDetailPanel = ({
                     </div>
                   </div>
 
-                  {/* Step 1: Clickable Food Item Chips */}
+                  {/* Menu items set by the admin (read-only) */}
                   <div className="meal-items-content">
                     {isSunday ? (
                       <p className="no-menu-text">
@@ -655,34 +579,16 @@ const MonthlyDateDetailPanel = ({
                         <span>Holiday – No Meals on Sunday.</span>
                       </p>
                     ) : items.length > 0 ? (
-                      <div className="menu-items-pill-wrap">
-                        {items.map((item, idx) => {
-                          const isHighlighted = highlighted.includes(item.name);
-                          const isLockedIn = confirmed.includes(item.name);
-                          const chipDisabled =
-                            !item.available || isPastDate || isSunday || deadlineInfo.passed || saving || cancelling;
-
-                          return (
-                            <button
-                              key={idx}
-                              type="button"
-                              disabled={chipDisabled}
-                              onClick={() => handleToggleItemHighlight(key, item)}
-                              className={`menu-item-chip ${isHighlighted ? 'is-highlighted' : ''} ${!item.available ? 'is-unavailable' : ''} ${isLockedIn ? 'is-confirmed-item' : ''}`}
-                              aria-pressed={isHighlighted}
-                              title={
-                                !item.available
-                                  ? `${item.name} (Unavailable)`
-                                  : isHighlighted
-                                    ? `Deselect ${item.name}`
-                                    : `Select ${item.name}`
-                              }
-                            >
-                              <span>{item.name}</span>
-                              {!item.available && <span className="chip-unavailable-tag">Unavailable</span>}
-                            </button>
-                          );
-                        })}
+                      <div className="menu-items-pill-wrap" aria-label={`${label} menu`}>
+                        {items.map((item, idx) => (
+                          <span
+                            key={idx}
+                            className={`menu-item-chip is-static ${isChosen ? 'is-confirmed-item' : ''} ${!item.available ? 'is-unavailable' : ''}`}
+                          >
+                            <span>{item.name}</span>
+                            {!item.available && <span className="chip-unavailable-tag">Unavailable</span>}
+                          </span>
+                        ))}
                       </div>
                     ) : (
                       <p className="no-menu-text">
@@ -691,20 +597,6 @@ const MonthlyDateDetailPanel = ({
                       </p>
                     )}
                   </div>
-
-                  {!isPastDate && !isSunday && isPublished && (
-                    <div className="category-selection-status">
-                      {isConfirmed && !hasPendingDiff ? (
-                        <span className="confirmed-items-summary">
-                          <CheckCircle2 size={12} /> Confirmed: {confirmed.join(', ')}
-                        </span>
-                      ) : highlighted.length > 0 ? (
-                        <span className="pending-items-hint">
-                          <Info size={12} /> {highlighted.length} highlighted — click Select to confirm
-                        </span>
-                      ) : null}
-                    </div>
-                  )}
 
                   {isPreordered && !isPastDate && (
                     <div className="preorder-indicator">
@@ -716,25 +608,21 @@ const MonthlyDateDetailPanel = ({
             })}
           </div>
 
-          {/* Booking Summary of exact confirmed items */}
+          {/* Booking Summary of the chosen meals */}
           {!isPastDate && !isSunday && (
             <div className="booking-items-summary-card">
               <h4>Booking Summary</h4>
-              {MEAL_CONFIG.some(({ key }) => (confirmedItems[key] || []).length > 0) ? (
+              {getSelectedMealLabels(mealChoices).length > 0 ? (
                 <ul className="booking-summary-list">
-                  {MEAL_CONFIG.map(({ key, label }) => {
-                    const list = confirmedItems[key] || [];
-                    if (list.length === 0) return null;
-                    return (
-                      <li key={key}>
-                        <strong>{label}:</strong> {list.join(', ')}
-                      </li>
-                    );
-                  })}
+                  {getSelectedMealLabels(mealChoices).map((label) => (
+                    <li key={label}>
+                      <strong>{label}</strong>
+                    </li>
+                  ))}
                 </ul>
               ) : (
                 <p className="booking-summary-empty">
-                  Select individual items above and click Select on each meal category to add them to your booking.
+                  Tap Add on the meals you want, then confirm your booking.
                 </p>
               )}
             </div>

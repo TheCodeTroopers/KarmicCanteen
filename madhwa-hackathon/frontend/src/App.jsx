@@ -1,15 +1,18 @@
 // src/App.jsx
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ROLES } from './utils/roles';
 import Login from './components/Auth/Login';
-import EmployeeDashboard from './components/Employee/EmployeeDashboard';
-import AdminDashboard from './components/Admin/AdminDashboard';
-import SuperAdminDashboard from './components/SuperAdmin/SuperAdminDashboard';
 import Navbar from './components/Layout/Navbar';
 import PWAPrompt from './components/Common/PWAPrompt';
 import './App.css';
+
+// Each dashboard loads only when it is opened, so the login page and each
+// role download just the code they need.
+const EmployeeDashboard = lazy(() => import('./components/Employee/EmployeeDashboard'));
+const AdminDashboard = lazy(() => import('./components/Admin/AdminDashboard'));
+const SuperAdminDashboard = lazy(() => import('./components/SuperAdmin/SuperAdminDashboard'));
 
 // Home dashboard for each role. Unknown/missing roles have no dashboard.
 const DASHBOARD_PATHS = {
@@ -79,6 +82,7 @@ function AppContent() {
         {currentUser && <Navbar />}
 
         <div className="main-content">
+          <Suspense fallback={<LoadingScreen />}>
           <Routes>
             {/* Public Route - Login (signed-in users go to their dashboard) */}
             <Route
@@ -141,6 +145,7 @@ function AppContent() {
               }
             />
           </Routes>
+          </Suspense>
         </div>
       </div>
     </Router>

@@ -101,6 +101,7 @@ const MonthlyMealCalendar = ({
   selectedDate: initialSelectedDate, 
   onSelectDate, 
   onSwitchToDaily,
+  onBookingChanged,
   refreshTrigger = 0
 }) => {
   const { currentUser } = useAuth();
@@ -282,7 +283,8 @@ const MonthlyMealCalendar = ({
 
   // 3. When a date is clicked, select the date and open the detail panel
   const handleDateClick = (dateStr) => {
-    if (!dateStr) return;
+    // Past dates are greyed out and cannot be selected
+    if (!dateStr || dateStr < todayStr) return;
     setSelectedDate(dateStr);
     const [y] = dateStr.split('-').map(Number);
     if (y && !isNaN(y) && y !== currentYear) {
@@ -1080,23 +1082,25 @@ const MonthlyMealCalendar = ({
                   const dateStr = `${currentYear}-${monthNum}-${dayNum}`;
                   
                   const isToday = dateStr === todayStr;
-                  const isSelected = dateStr === selectedDate;
+                  const isPast = dateStr < todayStr;
+                  const isSelected = !isPast && dateStr === selectedDate;
                   const dayOfWeek = new Date(currentYear, monthIndex, day).getDay();
                   const isSunday = dayOfWeek === 0;
 
-                  // Indicators
-                  const hasMenu = !isSunday && Boolean(menusMap[dateStr] || resolveDefaultMenuForDate(defaultMenu, dateStr));
-                  const hasBooking = Boolean(bookingsMap[dateStr] && bookingsMap[dateStr].count > 0 && bookingsMap[dateStr].status !== 'cancelled');
-                  const isDeadlinePassed = !isSunday && isBookingDeadlinePassed(dateStr, deadlineHour, deadlineMinute);
+                  // Indicators (past dates are greyed out with no indicators)
+                  const hasMenu = !isPast && !isSunday && Boolean(menusMap[dateStr] || resolveDefaultMenuForDate(defaultMenu, dateStr));
+                  const hasBooking = !isPast && Boolean(bookingsMap[dateStr] && bookingsMap[dateStr].count > 0 && bookingsMap[dateStr].status !== 'cancelled');
+                  const isDeadlinePassed = !isPast && !isSunday && isBookingDeadlinePassed(dateStr, deadlineHour, deadlineMinute);
 
                   return (
                     <button
                       key={dateStr}
                       type="button"
-                      className={`day-cell-btn ${isToday ? 'is-today' : ''} ${isSelected ? 'is-selected' : ''} ${isSunday ? 'is-sunday' : ''}`}
+                      className={`day-cell-btn ${isToday ? 'is-today' : ''} ${isSelected ? 'is-selected' : ''} ${isSunday ? 'is-sunday' : ''} ${isPast ? 'is-past' : ''}`}
                       onClick={() => handleDateClick(dateStr)}
-                      title={isSunday ? 'Holiday – No Meals' : undefined}
-                      aria-label={`${monthName} ${day}, ${currentYear}${isSunday ? ' (Holiday – No Meals)' : ''}${isToday ? ' (Today)' : ''}${isSelected ? ' (Selected)' : ''}${hasMenu ? ' (Menu Available)' : ''}${hasBooking ? ' (Meal Booked)' : ''}${isDeadlinePassed ? ' (Deadline Passed)' : ''}`}
+                      disabled={isPast}
+                      title={isPast ? 'Past date' : isSunday ? 'Holiday – No Meals' : undefined}
+                      aria-label={`${monthName} ${day}, ${currentYear}${isPast ? ' (Past date)' : ''}${isSunday ? ' (Holiday – No Meals)' : ''}${isToday ? ' (Today)' : ''}${isSelected ? ' (Selected)' : ''}${hasMenu ? ' (Menu Available)' : ''}${hasBooking ? ' (Meal Booked)' : ''}${isDeadlinePassed ? ' (Deadline Passed)' : ''}`}
                       aria-pressed={isSelected}
                     >
                       <span className="day-number">{day}</span>
@@ -1146,8 +1150,10 @@ const MonthlyMealCalendar = ({
         bookingData={bookingsMap[selectedDate]}
         deadlineHour={deadlineHour}
         deadlineMinute={deadlineMinute}
-        onBookingUpdated={() => {
+        onBookingUpdated={(dateStr) => {
           loadEmployeeBookings();
+          // Let the dashboard refresh My Orders too
+          if (onBookingChanged) onBookingChanged(dateStr);
         }}
       />
     </div>

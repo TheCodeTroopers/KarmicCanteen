@@ -5,6 +5,8 @@ import { db } from '../../firebase/config';
 import { getDocWithCache, cacheDocument, docCacheKey } from '../../utils/indexedDbCache';
 import { useAuth } from '../../context/AuthContext';
 import { getLocalDateString } from '../../utils/dateUtils';
+import { buildCancelledPayload, getSelectedMealLabels } from '../../utils/mealSelectionUtils';
+import { sendEmployeeEventNotification } from '../../utils/adminApi';
 import {
   ShoppingBag, Calendar, Clock, CheckCircle2, XCircle,
   Coffee, Soup, Cookie, ChefHat, RefreshCw, Lock, AlertTriangle,
@@ -51,6 +53,19 @@ const toDisplayItems = (value, originalValue) => {
   }).filter(Boolean);
 };
 
+// Display items per meal. A cancelled booking has all meals set to false, so
+// show what was booked from cancelledMeals instead.
+const getDisplayMeals = (data = {}) => {
+  const result = {};
+  MEAL_KEYS.forEach((key) => {
+    const value = data[key];
+    result[key] = value === false && data.cancelledMeals?.[key] === true
+      ? ['Interested']
+      : toDisplayItems(value, data.originalSelections?.[key]);
+  });
+  return result;
+};
+
 const toMealPreferences = (data = {}) => ({
   breakfast: toMealPreference(data.breakfast),
   lunch: toMealPreference(data.lunch),
@@ -87,6 +102,7 @@ const MyOrders = ({
   const [showExtendedHistory, setShowExtendedHistory] = useState(false);
   const [dismissedDates, setDismissedDates] = useState(() => loadDismissedOrders(currentUser?.uid));
   const [orderToRemove, setOrderToRemove] = useState(null);
+  const [orderToCancel, setOrderToCancel] = useState(null);
 
   // Ref that is true while a cancellation Firestore write is in progress.
   // Any fetchOrders() triggered during this window is skipped — the optimistic
@@ -119,6 +135,8 @@ const MyOrders = ({
     } else {
       setLoading(true);
     }
+
+    setOffline(false);
 
     try {
       const datesToScan = [];
@@ -159,18 +177,13 @@ const MyOrders = ({
           const data = result.data;
           const isCancelled = String(data.status || '').toLowerCase() === 'cancelled';
 
-          const displayMeals = {
-            breakfast: toDisplayItems(data.breakfast, data.originalSelections?.breakfast),
-            lunch: toDisplayItems(data.lunch, data.originalSelections?.lunch),
-            snacks: toDisplayItems(data.snacks, data.originalSelections?.snacks),
-            dinner: toDisplayItems(data.dinner, data.originalSelections?.dinner),
-          };
+          const displayMeals = getDisplayMeals(data);
 
-          // Count selected meal types for new boolean records, or individual
-          // food items for historical array-based records.
+          // Count meal types for boolean records (including what a cancelled
+          // booking had), or individual food items for historical array records.
           const isBooleanFormat = MEAL_KEYS.some(key => typeof data[key] === 'boolean');
           const totalItemsCount = isBooleanFormat
-            ? MEAL_KEYS.filter(key => toMealPreference(data[key])).length
+            ? MEAL_KEYS.filter(key => displayMeals[key].length > 0).length
             : MEAL_KEYS.reduce((total, key) => total + displayMeals[key].length, 0);
 
           const hasNoMeals = totalItemsCount === 0;
@@ -261,6 +274,15 @@ const MyOrders = ({
     return `${displayHour}:${m.toString().padStart(2, '0')} ${period}`;
   };
 
+  // Cutoff is the day before the meal date
+  const formatCancelCutoffDay = (dateStr) => {
+    const [year, month, day] = dateStr.split('-').map(Number);
+    const cutoffStr = getLocalDateString(new Date(year, month - 1, day - 1));
+    if (cutoffStr === todayStr) return 'today';
+    if (cutoffStr === tomorrowStr) return 'tomorrow';
+    return `on ${formatDate(cutoffStr)}`;
+  };
+
   const getRelativeBadge = (dateStr) => {
     if (dateStr === tomorrowStr) return { label: 'Tomorrow', className: 'badge-tomorrow' };
     if (dateStr === todayStr) return { label: 'Today', className: 'badge-today' };
@@ -318,38 +340,13 @@ const MyOrders = ({
       setCancellingDate(order.date);
       const selectionRef = doc(db, 'mealSelections', order.date, 'users', currentUser.uid);
 
-      const now = new Date();
-      const cancellationTimestamp = now.toISOString();
-      const cancellationDate = getLocalDateString(now);
-      const cancellationTime = now.toLocaleTimeString('en-US', {
-        hour: 'numeric',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: true,
+      // All meals become false so no report counts a cancelled order;
+      // what was booked is kept in cancelledMeals for the history.
+      const cancelledDoc = buildCancelledPayload(order.rawDoc || {}, {
+        uid: currentUser.uid,
+        email: currentUser.email || '',
+        dateStr: order.date
       });
-
-      // Preserve the original Firestore value types: booleans for new records
-      // and arrays for historical records. Never write display-only labels back.
-      const breakfast = order.rawDoc?.breakfast ?? [];
-      const lunch = order.rawDoc?.lunch ?? [];
-      const snacks = order.rawDoc?.snacks ?? [];
-      const dinner = order.rawDoc?.dinner ?? [];
-
-      const cancelledDoc = {
-        ...(order.rawDoc || {}),
-        date: order.date,
-        userId: currentUser.uid,
-        email: currentUser.email,
-        status: 'cancelled',
-        cancelledAt: cancellationTimestamp,
-        cancellationTimestamp,
-        cancellationDate,
-        cancellationTime,
-        breakfast,
-        lunch,
-        snacks,
-        dinner,
-      };
 
       await setDoc(selectionRef, cancelledDoc, { merge: true });
       await cacheDocument(docCacheKey('mealSelections', order.date, 'users', currentUser.uid), cancelledDoc);
@@ -360,21 +357,25 @@ const MyOrders = ({
           return {
             ...o,
             status: 'cancelled',
-            cancelledAt: cancellationTimestamp,
-            cancellationTimestamp,
-            cancellationDate,
-            cancellationTime,
-            meals: {
-              breakfast: toDisplayItems(breakfast, cancelledDoc.originalSelections?.breakfast),
-              lunch: toDisplayItems(lunch, cancelledDoc.originalSelections?.lunch),
-              snacks: toDisplayItems(snacks, cancelledDoc.originalSelections?.snacks),
-              dinner: toDisplayItems(dinner, cancelledDoc.originalSelections?.dinner),
-            },
+            cancelledAt: cancelledDoc.cancelledAt,
+            cancellationTimestamp: cancelledDoc.cancellationTimestamp,
+            cancellationDate: cancelledDoc.cancellationDate,
+            cancellationTime: cancelledDoc.cancellationTime,
+            meals: getDisplayMeals(cancelledDoc),
             rawDoc: cancelledDoc,
           };
         }
         return o;
       }));
+
+      // Tell admins about the cancellation (best effort)
+      sendEmployeeEventNotification({
+        type: 'meal_cancelled',
+        date: order.date,
+        meals: getSelectedMealLabels(cancelledDoc.cancelledMeals)
+      }).catch((err) => {
+        console.warn('[MyOrders] Cancellation push skipped:', err?.message || err);
+      });
 
       // Switch to All tab so the cancelled order is immediately visible with its badge
       setActiveTab('all');
@@ -391,7 +392,9 @@ const MyOrders = ({
       console.error('[MyOrders] Error cancelling order:', err);
       setBannerMessage({
         type: 'error',
-        text: 'Failed to cancel order. Please check your connection and try again.',
+        text: err?.code === 'permission-denied'
+          ? 'Cancellation is closed for this date.'
+          : 'Failed to cancel order. Please check your connection and try again.',
       });
     } finally {
       setCancellingDate(null);
@@ -510,7 +513,9 @@ const MyOrders = ({
       console.error('[MyOrders] Error updating meal preferences:', err);
       setBannerMessage({
         type: 'error',
-        text: 'Failed to update meal preferences. Please try again.',
+        text: err?.code === 'permission-denied'
+          ? 'Booking for this date is closed.'
+          : 'Failed to update meal preferences. Please try again.',
       });
     } finally {
       setSavingEdit(false);
@@ -584,6 +589,13 @@ const MyOrders = ({
               <AlertTriangle size={16} />
             )}
             <span>{bannerMessage.text}</span>
+          </div>
+        )}
+
+        {offline && (
+          <div className="my-orders-message error">
+            <AlertTriangle size={16} />
+            <span>You're offline — showing saved orders. Changes may not be up to date.</span>
           </div>
         )}
 
@@ -725,9 +737,9 @@ const MyOrders = ({
                           <button
                             type="button"
                             className="one-click-cancel-btn"
-                            onClick={() => handleCancelOrder(order)}
+                            onClick={() => setOrderToCancel(order)}
                             disabled={isCancelling}
-                            title="Cancel this order immediately"
+                            title="Cancel this order"
                           >
                             <XCircle size={14} />
                             <span>{isCancelling ? 'Cancelling...' : 'Cancel Order'}</span>
@@ -793,7 +805,7 @@ const MyOrders = ({
                     {eligible && (
                       <span className="cancel-deadline-tip">
                         <Clock size={12} />
-                        Cancellable until {formatDeadlineTime()} today
+                        Cancellable until {formatDeadlineTime()} {formatCancelCutoffDay(order.date)}
                       </span>
                     )}
 
@@ -833,6 +845,48 @@ const MyOrders = ({
           </div>
         )}
       </div>
+
+      {/* Confirmation Dialog before cancelling an order */}
+      {orderToCancel && (
+        <div className="popup-overlay" onClick={() => setOrderToCancel(null)}>
+          <div
+            className="popup-modal remove-confirm-modal"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="cancel-order-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="remove-confirm-icon-wrap">
+              <AlertTriangle size={32} style={{ color: 'var(--error, #dc2626)' }} />
+            </div>
+            <h2 className="popup-title" id="cancel-order-title">Cancel this order?</h2>
+            <p className="popup-message">
+              Your meals for <strong>{formatDate(orderToCancel.date)}</strong> will be cancelled.
+              You can book again before the cutoff ({formatDeadlineTime()} the day before).
+            </p>
+            <div className="remove-modal-actions">
+              <button
+                type="button"
+                className="btn-modal-cancel"
+                onClick={() => setOrderToCancel(null)}
+              >
+                Keep Order
+              </button>
+              <button
+                type="button"
+                className="btn-modal-confirm-remove"
+                onClick={() => {
+                  const order = orderToCancel;
+                  setOrderToCancel(null);
+                  handleCancelOrder(order);
+                }}
+              >
+                Yes, Cancel Order
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Confirmation Dialog before removing cancelled order from My Orders */}
       {orderToRemove && (
@@ -944,7 +998,8 @@ const MyOrders = ({
                   type="button"
                   className="btn-modal-save"
                   onClick={handleSaveEditedOrder}
-                  disabled={savingEdit}
+                  disabled={savingEdit || getEditSelectedCount() === 0}
+                  title={getEditSelectedCount() === 0 ? 'Choose at least one meal, or use Cancel Order instead' : undefined}
                 >
                   {savingEdit ? 'Saving...' : 'Save Changes'}
                 </button>

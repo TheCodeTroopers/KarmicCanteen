@@ -103,6 +103,24 @@ service cloud.firestore {
         && timestamp.date(int(parts[0]), int(parts[1]), int(parts[2])).dayOfWeek() != 7;
     }
 
+    // Booking deadline from Settings, in minutes after midnight (default 21:00).
+    function deadlineMinutes() {
+      let path = /databases/$(database)/documents/settings/deadline;
+      return exists(path)
+        ? get(path).data.deadlineHour * 60 + get(path).data.deadlineMinute
+        : 21 * 60;
+    }
+
+    // Orders for a date can be created, changed or cancelled only until the
+    // cutoff: the day before the meal date at the deadline time, India time
+    // (UTC+5:30, i.e. 330 minutes ahead of UTC).
+    function isBeforeBookingCutoff(date) {
+      let parts = date.split('-');
+      let mealDayUtcMidnight = timestamp.date(int(parts[0]), int(parts[1]), int(parts[2]));
+      return request.time < mealDayUtcMidnight
+        + duration.value(deadlineMinutes() - 1440 - 330, 'm');
+    }
+
     function isValidFcmToken(userId) {
       let data = request.resource.data;
       let allowedFields = [
@@ -235,20 +253,24 @@ service cloud.firestore {
           || isSuperAdmin()
         );
 
-      // New documents must use boolean meal preferences.
+      // New documents must use boolean meal preferences,
+      // and only before the booking cutoff.
 
       allow create: if isSignedIn()
         && request.auth.uid == userId
         && isNotSunday(date)
+        && isBeforeBookingCutoff(date)
         && validMealSelectionMetadata(userId, date)
         && validNewMealPreferences(request.resource.data);
 
-      // Updates allow boolean preferences.
+      // Updates (including cancellations) allow boolean preferences,
+      // only before the booking cutoff.
       // Historical arrays are allowed only when unchanged.
 
       allow update: if isSignedIn()
         && request.auth.uid == userId
         && isNotSunday(date)
+        && isBeforeBookingCutoff(date)
         && validMealSelectionMetadata(userId, date)
         && validUpdatedMealPreferences();
 

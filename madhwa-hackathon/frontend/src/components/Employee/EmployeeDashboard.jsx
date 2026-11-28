@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import notificationService from '../../utils/notificationService';
 import { sendEmployeeTestNotification, sendEmployeeEventNotification } from '../../utils/adminApi';
-import WeeklyMealSelector from './WeeklyMealSelector';
 import MonthlyMealCalendar from './MonthlyMealCalendar';
 import EmployeeAnnouncements from './EmployeeAnnouncements';
 import MyOrders from './MyOrders';
@@ -57,6 +56,10 @@ const EmployeeDashboard = () => {
   const [message, setMessage] = useState({ type: '', text: '' });
   const [deadlineHour, setDeadlineHour] = useState(21);
   const [deadlineMinute, setDeadlineMinute] = useState(0);
+  // True once the deadline setting has been read (or failed to load)
+  const [deadlineLoaded, setDeadlineLoaded] = useState(false);
+  // "Tomorrow" as of the last check, used to detect midnight
+  const tomorrowRef = useRef(getLocalDateString(new Date(Date.now() + 24 * 60 * 60 * 1000)));
   const [notificationPermission, setNotificationPermission] = useState(
     notificationService.isSupported() ? Notification.permission : 'unsupported'
   );
@@ -134,24 +137,33 @@ const EmployeeDashboard = () => {
   }, [currentUser]);
 
   useEffect(() => {
+    // Wait for the real deadline setting; checking against the 9:00 PM
+    // placeholder could show a false "Deadline Approaching" warning.
+    if (!deadlineLoaded) return undefined;
+
     checkDeadline();
 
     const timer = setInterval(() => {
       checkDeadline();
 
+      // Only react when the calendar day actually changes (midnight), not
+      // whenever the employee is viewing a date other than tomorrow.
       const nextTomorrow = new Date();
       nextTomorrow.setDate(nextTomorrow.getDate() + 1);
-      const nextTargetDate = getLocalDateString(nextTomorrow);
+      const nextTomorrowStr = getLocalDateString(nextTomorrow);
+      const previousTomorrowStr = tomorrowRef.current;
 
-      if (nextTargetDate !== targetDate) {
+      if (nextTomorrowStr !== previousTomorrowStr) {
         console.log('New day detected - refreshing menu for the next day');
-        setTargetDate(nextTargetDate);
+        tomorrowRef.current = nextTomorrowStr;
+        // Follow the day change only if the employee was viewing "tomorrow"
+        setTargetDate((current) => (current === previousTomorrowStr ? nextTomorrowStr : current));
         loadUserSelections();
       }
     }, 60000);
 
     return () => clearInterval(timer);
-  }, [deadlineHour, deadlineMinute, currentUser, targetDate]);
+  }, [deadlineLoaded, deadlineHour, deadlineMinute, currentUser, targetDate]);
 
   const getTomorrowDate = () => {
     const tomorrow = new Date();
@@ -186,6 +198,8 @@ const EmployeeDashboard = () => {
       }
     } catch (error) {
       console.error('Error fetching deadline settings:', error);
+    } finally {
+      setDeadlineLoaded(true);
     }
   };
 
@@ -662,9 +676,9 @@ const EmployeeDashboard = () => {
       resetSelections();
       setSavedSelections(null);
     }
-    // Do NOT bump refreshTrigger here — the optimistic setOrders update in MyOrders
-    // already keeps the cancelled order visible. A re-fetch would race with the
-    // Firestore write and risk dropping the order from the UI.
+    // MyOrders calls this after the cancellation write has finished, so a
+    // refresh is safe; it updates the calendar's booked markers.
+    setOrdersRefreshTrigger(prev => prev + 1);
   };
 
   const handleOrderUpdated = (orderDate, newSelections) => {
@@ -777,6 +791,8 @@ const EmployeeDashboard = () => {
 
       <EmployeeAnnouncements />
 
+      {/* Developer-only push diagnostics; employees use the Enable Notifications card */}
+      {import.meta.env.DEV && (
       <section className="push-notification-card" aria-label="Push Notification Testing">
         <div className="push-notification-info">
           <div className="push-notification-title">
@@ -833,6 +849,7 @@ const EmployeeDashboard = () => {
           </button>
         </div>
       </section>
+      )}
 
       {message.text && (
         <div className={`message ${message.type}`}>
@@ -906,6 +923,7 @@ const EmployeeDashboard = () => {
             if (dateStr) setTargetDate(dateStr);
             setViewMode('daily');
           }}
+          onBookingChanged={() => setOrdersRefreshTrigger(prev => prev + 1)}
           refreshTrigger={ordersRefreshTrigger}
         />
       ) : (
@@ -1173,7 +1191,7 @@ const EmployeeDashboard = () => {
               {getSelectedCount() === 0 && (
                 <p className="warning-text" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <AlertTriangle size={14} style={{ color: 'var(--warning)' }} />
-                  You haven't selected any items yet!
+                  You haven't chosen any meals yet!
                 </p>
               )}
             </div>

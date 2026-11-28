@@ -754,6 +754,23 @@
   color: #b91c1c;
 }
 
+/* Past dates: greyed out and not selectable */
+.day-cell-btn.is-past,
+.day-cell-btn.is-past.is-sunday {
+  color: #9ca3af;
+  background: transparent;
+  border-color: transparent;
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.day-cell-btn.is-past:hover {
+  background: transparent;
+  border-color: transparent;
+  color: #9ca3af;
+  transform: none;
+}
+
 .day-number {
   font-size: 12.8px;
   font-weight: 700;
@@ -943,26 +960,29 @@
 }
 
 /* Grid Layout: Desktop 3 cols, Tablet 2 cols, Mobile 1 col */
+/* minmax(0, 1fr) lets columns shrink below their longest text, so the
+   cards never push the page wider than the screen. */
 .upcoming-meals-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-md);
 }
 
 @media (max-width: 1024px) and (min-width: 641px) {
   .upcoming-meals-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 640px) {
   .upcoming-meals-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 /* Card */
 .upcoming-meal-card {
+  min-width: 0;
   background: #ffffff;
   border: 1px solid rgba(26, 109, 204, 0.12);
   border-radius: var(--radius-md);
@@ -1118,6 +1138,7 @@
 .cat-items-summary {
   color: var(--text-primary);
   flex: 1;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
