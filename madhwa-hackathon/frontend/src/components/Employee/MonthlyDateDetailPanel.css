@@ -473,6 +473,23 @@
   background: rgba(243, 244, 246, 0.6);
 }
 
+/* Menu items are read-only: employees choose the meal, not the items */
+.menu-item-chip.is-static {
+  cursor: default;
+}
+
+.menu-item-chip.is-static:hover {
+  border-color: rgba(0, 0, 0, 0.1);
+  background: rgba(243, 244, 246, 0.95);
+}
+
+/* Items of a meal the employee has added */
+.menu-item-chip.is-static.is-confirmed-item,
+.menu-item-chip.is-static.is-confirmed-item:hover {
+  background: rgba(22, 163, 74, 0.1);
+  border-color: rgba(22, 163, 74, 0.35);
+}
+
 .chip-unavailable-tag {
   font-size: 10px;
   font-weight: 600;

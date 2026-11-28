@@ -262,6 +262,7 @@ async function sendTestNotificationCore(requesterUid, payload = {}) {
  * Handles employee-triggered notification events:
  *  - 'meal_submitted': confirms to the employee and notifies admins
  *  - 'deadline_reminder': notifies the employee about upcoming deadline
+ *  - 'meal_cancelled': notifies admins that an employee cancelled a booking
  */
 async function sendEmployeeEventNotificationCore(caller, payload = {}) {
   const type = typeof payload.type === 'string' ? payload.type.trim() : '';
@@ -311,6 +312,25 @@ async function sendEmployeeEventNotificationCore(caller, payload = {}) {
       title: 'Meal Selection Deadline Approaching',
       body: `Deadline is in ${timeRemaining}. Complete your meal selection for ${date || 'tomorrow'} before it closes.`,
       data: { type: 'deadline_reminder', date, tag: `deadline-reminder-${caller.uid}-${date}` }
+    });
+  }
+
+  if (type === 'meal_cancelled') {
+    const dedupKey = `meal_cancelled:${caller.uid}:${date}`;
+    if (isDuplicateEvent(dedupKey, 5000)) {
+      return { deduplicated: true, sentCount: 0, failureCount: 0, cleanedCount: 0 };
+    }
+
+    const mealsList = Array.isArray(payload.meals) && payload.meals.length > 0
+      ? ` (${payload.meals.filter((m) => typeof m === 'string').join(', ')})`
+      : '';
+
+    // Only admins are told: the kitchen needs to know to prepare less
+    const adminUids = await getUserUidsByRoles(['admin', 'super_admin']);
+    return sendNotificationToUsers(adminUids, {
+      title: 'Meal Booking Cancelled',
+      body: `${caller.name || caller.email} cancelled their meals for ${date || 'tomorrow'}${mealsList}.`,
+      data: { type: 'admin_meal_cancelled', date, employeeUid: caller.uid, tag: `admin-meal-cancel-${caller.uid}-${date}` }
     });
   }
 

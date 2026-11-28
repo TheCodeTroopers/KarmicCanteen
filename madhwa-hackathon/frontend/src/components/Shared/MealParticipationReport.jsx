@@ -10,10 +10,8 @@ import {
 } from 'lucide-react';
 
 import { collection, onSnapshot } from 'firebase/firestore';
-import * as XLSX from 'xlsx';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import { db } from '../../firebase/config';
+import { createEmptyMealChoices, isCancelledSelection } from '../../utils/mealSelectionUtils';
 import './MealParticipationReport.css';
 
 const MEALS = [
@@ -32,6 +30,17 @@ const getTomorrowDate = () => {
   const day = String(date.getDate()).padStart(2, '0');
 
   return `${year}-${month}-${day}`;
+};
+
+// The Excel/PDF libraries are large, so they load only when a report is
+// exported or previewed instead of with the app.
+const loadXlsx = () => import('xlsx');
+const loadPdfLibs = async () => {
+  const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable')
+  ]);
+  return { jsPDF, autoTable };
 };
 
 // Supports both the new boolean format and historical arrays.
@@ -135,7 +144,12 @@ const MealParticipationReport = () => {
         const rows = {};
 
         snapshot.docs.forEach((selectionDoc) => {
-          rows[selectionDoc.id] = selectionDoc.data();
+          const data = selectionDoc.data();
+          // A cancelled booking counts as "not chosen" for every meal, even
+          // older records that still have their meals set to true.
+          rows[selectionDoc.id] = isCancelledSelection(data)
+            ? { ...data, ...createEmptyMealChoices() }
+            : data;
         });
 
         setSelectionsByUser(rows);
@@ -268,9 +282,10 @@ const MealParticipationReport = () => {
 
   const getFileDate = () => selectedDate || 'meal-report';
 
-  const downloadExcelReport = () => {
+  const downloadExcelReport = async () => {
     if (busy || employees.length === 0) return;
 
+    const XLSX = await loadXlsx();
     const workbook = XLSX.utils.book_new();
     const summaryRows = [
       ['Meal Participation Report'],
@@ -329,7 +344,8 @@ const MealParticipationReport = () => {
     XLSX.writeFile(workbook, `meal-participation-${getFileDate()}.xlsx`);
   };
 
-  const buildPdfDocument = () => {
+  const buildPdfDocument = async () => {
+    const { jsPDF, autoTable } = await loadPdfLibs();
     const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
     const pageWidth = pdf.internal.pageSize.getWidth();
 
@@ -428,9 +444,9 @@ const MealParticipationReport = () => {
     return pdf;
   };
 
-  const downloadPdfReport = () => {
+  const downloadPdfReport = async () => {
     if (busy || employees.length === 0) return;
-    const pdf = buildPdfDocument();
+    const pdf = await buildPdfDocument();
     pdf.save(`meal-participation-${getFileDate()}.pdf`);
   };
 
@@ -461,7 +477,7 @@ const MealParticipationReport = () => {
       try {
         setPreviewLoading(true);
         setPreviewError(null);
-        const pdf = buildPdfDocument();
+        const pdf = await buildPdfDocument();
         const blob = pdf.output('blob');
         objectUrl = URL.createObjectURL(blob);
         if (!cancelled) {

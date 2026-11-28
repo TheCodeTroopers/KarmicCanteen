@@ -2,41 +2,58 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { collection, getDocs, doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
-import { getLocalDateString } from '../../utils/dateUtils';
-import { Calendar, RefreshCw, Download, BarChart3, Coffee, Soup, Cookie, ClipboardList, Users, History, Check, X, CheckCircle2, AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react';
+import { getLocalDateString, resolveDefaultMenuForDate } from '../../utils/dateUtils';
+import {
+  isCancelledSelection,
+  isMealSelected,
+  normalizeMealItemsForSelection
+} from '../../utils/mealSelectionUtils';
+import { Calendar, RefreshCw, Download, BarChart3, Coffee, Soup, Cookie, ChefHat, ClipboardList, Users, History, Check, X, CheckCircle2, AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react';
 import './ReportsDashboard.css';
 
 const MEAL_SECTIONS = [
   { key: 'breakfast', label: 'Breakfast', Icon: Coffee },
   { key: 'lunch', label: 'Lunch', Icon: Soup },
-  { key: 'snacks', label: 'Snacks', Icon: Cookie }
+  { key: 'snacks', label: 'Snacks', Icon: Cookie },
+  { key: 'dinner', label: 'Dinner', Icon: ChefHat }
 ];
 
-// Tallies how many employees ordered each item, per meal, most ordered first.
+const itemName = (item) => (typeof item === 'object' && item !== null ? item.name : item);
+
+// Tallies how many orders each item has, per meal, most ordered first.
+// - New orders are yes/no per meal: an employee who wants breakfast gets every
+//   breakfast item on the menu, so each menu item counts that order.
+// - Older orders list item names: each listed item counts once.
 // Names differing only by case or surrounding spaces count as one item.
-const countItemsByMeal = (participants) => {
+const countItemsByMeal = (participants, menu) => {
   const list = Array.isArray(participants) ? participants : [];
   const result = {};
 
   MEAL_SECTIONS.forEach(({ key }) => {
     const tally = new Map();
+    const add = (rawName, amount) => {
+      if (typeof rawName !== 'string' || amount <= 0) return;
+      const name = rawName.trim();
+      if (!name) return;
+      const id = name.toLowerCase();
+      const entry = tally.get(id) || { name, count: 0 };
+      entry.count += amount;
+      tally.set(id, entry);
+    };
 
+    let mealOptIns = 0;
     list.forEach((participant) => {
-      const items = Array.isArray(participant?.[key]) ? participant[key] : [];
-
-      items.forEach((item) => {
-        const rawName = typeof item === 'object' && item !== null ? item.name : item;
-        if (typeof rawName !== 'string') return;
-
-        const name = rawName.trim();
-        if (!name) return;
-
-        const id = name.toLowerCase();
-        const entry = tally.get(id) || { name, count: 0 };
-        entry.count += 1;
-        tally.set(id, entry);
-      });
+      const value = participant?.[key];
+      if (Array.isArray(value)) {
+        value.forEach((item) => add(itemName(item), 1));
+      } else if (value === true) {
+        mealOptIns += 1;
+      }
     });
+
+    normalizeMealItemsForSelection(menu?.[key])
+      .filter((item) => item.available)
+      .forEach((item) => add(item.name, mealOptIns));
 
     result[key] = [...tally.values()].sort(
       (a, b) => b.count - a.count || a.name.localeCompare(b.name)
@@ -46,8 +63,29 @@ const countItemsByMeal = (participants) => {
   return result;
 };
 
-// Saved reports hold item arrays; older ones may hold true/false per meal.
-const hasOrdered = (meal) => (Array.isArray(meal) ? meal.length > 0 : Boolean(meal));
+// Reports hold true/false per meal; older ones hold item arrays.
+const hasOrdered = (meal) => isMealSelected(meal);
+
+// CSV cell for one meal: Yes/No for new orders, item names for older ones.
+const mealCsvValue = (meal) => {
+  if (Array.isArray(meal)) return meal.length > 0 ? meal.map(itemName).join('; ') : 'No';
+  return meal === true ? 'Yes' : 'No';
+};
+
+const csvCell = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+
+// Weekly default menu, trying the locations DefaultMenuManager writes to.
+const loadDefaultMenuDoc = async () => {
+  for (const [col, id] of [['menus', 'default'], ['defaultMenu', 'config'], ['dailyStaples', 'config']]) {
+    try {
+      const snap = await getDoc(doc(db, col, id));
+      if (snap.exists()) return snap.data();
+    } catch (err) {
+      console.warn(`Could not read ${col}/${id}:`, err);
+    }
+  }
+  return null;
+};
 
 const ReportsDashboard = () => {
   const [selectedDate, setSelectedDate] = useState('');
@@ -58,7 +96,8 @@ const ReportsDashboard = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const PARTICIPANTS_PER_PAGE = 20;
   const [menu, setMenu] = useState(null);
-  const itemCounts = useMemo(() => countItemsByMeal(report?.participants), [report]);
+  const [isDefaultMenu, setIsDefaultMenu] = useState(false);
+  const itemCounts = useMemo(() => countItemsByMeal(report?.participants, menu), [report, menu]);
 
   useEffect(() => {
     // Set tomorrow as default (since employees select for tomorrow)
@@ -102,7 +141,8 @@ const ReportsDashboard = () => {
       // Reset current data while loading
       setReport(null);
       setMenu(null);
-      
+      setIsDefaultMenu(false);
+
       // Load report if it exists
       const reportRef = doc(db, 'reports', date);
       const reportSnap = await getDoc(reportRef);
@@ -111,12 +151,18 @@ const ReportsDashboard = () => {
         setReport(reportSnap.data());
       }
 
-      // Try to load menu
+      // Menu for the day: the date's own menu, else the weekly default
       try {
         const menuRef = doc(db, 'menus', date);
         const menuSnap = await getDoc(menuRef);
         if (menuSnap.exists()) {
           setMenu(menuSnap.data());
+        } else {
+          const defaultMenu = resolveDefaultMenuForDate(await loadDefaultMenuDoc(), date);
+          if (defaultMenu) {
+            setMenu(defaultMenu);
+            setIsDefaultMenu(true);
+          }
         }
       } catch (menuError) {
         console.log('No menu found for date', date, menuError);
@@ -140,36 +186,53 @@ const ReportsDashboard = () => {
       setLoading(true);
       
       // Initialize counts and participants
-      const counts = { breakfast: 0, lunch: 0, snacks: 0 };
+      const counts = { breakfast: 0, lunch: 0, snacks: 0, dinner: 0 };
       const participants = [];
       let hasSelections = false;
+
+      // Employee names for the participant list (best effort)
+      const namesByUid = {};
+      try {
+        const usersSnap = await getDocs(collection(db, 'users'));
+        usersSnap.forEach((userDoc) => {
+          const u = userDoc.data();
+          namesByUid[userDoc.id] = u.name || u.fullName || u.displayName || '';
+        });
+      } catch (error) {
+        console.log('Could not load employee names:', error);
+      }
 
       // Try to fetch meal selections if they exist
       try {
         const selectionsRef = collection(db, 'mealSelections', selectedDate, 'users');
         const snapshot = await getDocs(selectionsRef);
-        
+
         if (!snapshot.empty) {
           hasSelections = true;
-          snapshot.forEach(doc => {
-             const data = doc.data();
-             const breakfastItems = Array.isArray(data.breakfast) ? data.breakfast : [];
-             const lunchItems = Array.isArray(data.lunch) ? data.lunch : [];
-             const snacksItems = Array.isArray(data.snacks) ? data.snacks : [];
+          snapshot.forEach(selectionDoc => {
+             const data = selectionDoc.data();
 
-             // Skip documents with no items (e.g. a day cleared in the weekly view)
-             if (breakfastItems.length + lunchItems.length + snacksItems.length === 0) return;
+             // Cancelled bookings are not counted
+             if (isCancelledSelection(data)) return;
 
-             if (breakfastItems.length > 0) counts.breakfast++;
-             if (lunchItems.length > 0) counts.lunch++;
-             if (snacksItems.length > 0) counts.snacks++;
+             // New orders are true/false per meal; older ones list item names
+             const meals = {};
+             MEAL_SECTIONS.forEach(({ key }) => {
+               meals[key] = Array.isArray(data[key]) ? data[key] : data[key] === true;
+             });
+
+             // Skip documents with no meals (e.g. a day cleared in the weekly view)
+             if (!MEAL_SECTIONS.some(({ key }) => isMealSelected(meals[key]))) return;
+
+             MEAL_SECTIONS.forEach(({ key }) => {
+               if (isMealSelected(meals[key])) counts[key]++;
+             });
 
              participants.push({
                email: data.email || 'Unknown',
-               breakfast: breakfastItems,
-               lunch: lunchItems,
-               snacks: snacksItems
-                        });
+               name: namesByUid[selectionDoc.id] || '',
+               ...meals
+             });
            });
         }
       } catch (error) {
@@ -206,27 +269,20 @@ const ReportsDashboard = () => {
     if (!report) return;
 
     const csvRows = [];
-    csvRows.push(['Email', 'Breakfast', 'Lunch', 'Snacks']);
+    csvRows.push(['Name', 'Email', ...MEAL_SECTIONS.map(({ label }) => label)]);
 
-    // Initialize counters
-    let breakfastCount = 0;
-    let lunchCount = 0;
-    let snacksCount = 0;
-
-    // Add participant rows and count selections
- report.participants?.forEach(p => {
-  csvRows.push([
-    p.email,
-    p.breakfast.length > 0 ? p.breakfast.join('; ') : 'None',
-    p.lunch.length > 0 ? p.lunch.join('; ') : 'None',
-    p.snacks.length > 0 ? p.snacks.join('; ') : 'None'
-  ]);
-
-  // Count selections
-  if (p.breakfast.length > 0) breakfastCount++;
-  if (p.lunch.length > 0) lunchCount++;
-  if (p.snacks.length > 0) snacksCount++;
-});
+    // Count selections while adding participant rows
+    const mealCounts = { breakfast: 0, lunch: 0, snacks: 0, dinner: 0 };
+    report.participants?.forEach(p => {
+      csvRows.push([
+        csvCell(p.name || ''),
+        csvCell(p.email),
+        ...MEAL_SECTIONS.map(({ key }) => csvCell(mealCsvValue(p[key])))
+      ]);
+      MEAL_SECTIONS.forEach(({ key }) => {
+        if (hasOrdered(p[key])) mealCounts[key]++;
+      });
+    });
 
     // Add empty row for separation
     csvRows.push([]);
@@ -234,10 +290,10 @@ const ReportsDashboard = () => {
     // Add summary section
     csvRows.push(['SUMMARY']);
     csvRows.push(['Total employees', report.totalParticipants || 0]);
-    csvRows.push(['Breakfast Count', breakfastCount]);
-    csvRows.push(['Lunch Count', lunchCount]);
-    csvRows.push(['Snacks Count', snacksCount]);
-    csvRows.push(['Total Meals', breakfastCount + lunchCount + snacksCount]);
+    MEAL_SECTIONS.forEach(({ key, label }) => {
+      csvRows.push([`${label} Count`, mealCounts[key]]);
+    });
+    csvRows.push(['Total Meals', Object.values(mealCounts).reduce((a, b) => a + b, 0)]);
 
     // Add item-wise order counts
     csvRows.push([]);
@@ -245,7 +301,7 @@ const ReportsDashboard = () => {
     csvRows.push(['Meal', 'Item', 'Orders']);
     MEAL_SECTIONS.forEach(({ key, label }) => {
       itemCounts[key].forEach(({ name, count }) => {
-        csvRows.push([label, `"${name.replace(/"/g, '""')}"`, count]);
+        csvRows.push([label, csvCell(name), count]);
       });
     });
 
@@ -274,10 +330,11 @@ const ReportsDashboard = () => {
     });
   };
 
-  const getTotal = () => {
-    if (!report) return 0;
-    return report.breakfast + report.lunch + report.snacks;
-  };
+  // Older reports have no dinner count
+  const mealTotal = (r) =>
+    MEAL_SECTIONS.reduce((sum, { key }) => sum + (Number(r?.[key]) || 0), 0);
+
+  const getTotal = () => (report ? mealTotal(report) : 0);
   // Pagination calculations for participants table
 const totalParticipantPages = report?.participants 
   ? Math.ceil(report.participants.length / PARTICIPANTS_PER_PAGE) 
@@ -385,6 +442,15 @@ const goToPreviousPage = () => {
               </div>
             </div>
 
+            <div className="stat-card dinner">
+              <div className="stat-icon"><ChefHat size={36} /></div>
+              <div className="stat-content">
+                <h4>Dinner</h4>
+                <p className="stat-number">{Number(report.dinner) || 0}</p>
+                <span className="stat-label">employees</span>
+              </div>
+            </div>
+
             <div className="stat-card total">
               <div className="stat-icon"><BarChart3 size={36} /></div>
               <div className="stat-content">
@@ -420,26 +486,21 @@ const goToPreviousPage = () => {
 
           {menu && (
             <div className="menu-reference">
-              <h3><ClipboardList size={18} className="inline-icon" />Menu for this day</h3>
+              <h3>
+                <ClipboardList size={18} className="inline-icon" />
+                Menu for this day{isDefaultMenu ? ' (weekly default)' : ''}
+              </h3>
               <div className="menu-items-display">
-                <div className="menu-column">
-                  <h4><Coffee size={16} className="inline-icon" />Breakfast</h4>
-                  <ul>
-                    {menu.breakfast?.map((item, i) => <li key={i}>{typeof item === 'object' && item !== null ? item.name : item}</li>) || <li>No items</li>}
-                  </ul>
-                </div>
-                <div className="menu-column">
-                  <h4><Soup size={16} className="inline-icon" />Lunch</h4>
-                  <ul>
-                    {menu.lunch?.map((item, i) => <li key={i}>{typeof item === 'object' && item !== null ? item.name : item}</li>) || <li>No items</li>}
-                  </ul>
-                </div>
-                <div className="menu-column">
-                  <h4><Cookie size={16} className="inline-icon" />Snacks</h4>
-                  <ul>
-                    {menu.snacks?.map((item, i) => <li key={i}>{typeof item === 'object' && item !== null ? item.name : item}</li>) || <li>No items</li>}
-                  </ul>
-                </div>
+                {MEAL_SECTIONS.map((meal) => (
+                  <div className="menu-column" key={meal.key}>
+                    <h4><meal.Icon size={16} className="inline-icon" />{meal.label}</h4>
+                    <ul>
+                      {Array.isArray(menu[meal.key]) && menu[meal.key].length > 0
+                        ? menu[meal.key].map((item, i) => <li key={i}>{itemName(item)}</li>)
+                        : <li>No items</li>}
+                    </ul>
+                  </div>
+                ))}
               </div>
             </div>
           )}
@@ -452,32 +513,26 @@ const goToPreviousPage = () => {
                   <thead>
                     <tr>
                       <th>#</th>
-                      <th>Email</th>
-                      <th><Coffee size={14} className="inline-icon" />Breakfast</th>
-                      <th><Soup size={14} className="inline-icon" />Lunch</th>
-                      <th><Cookie size={14} className="inline-icon" />Snacks</th>
+                      <th>Employee</th>
+                      {MEAL_SECTIONS.map((meal) => (
+                        <th key={meal.key}><meal.Icon size={14} className="inline-icon" />{meal.label}</th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody>
                     {paginatedParticipants.map((p, index) => (
                       <tr key={index}>
                         <td>{(currentPage - 1) * PARTICIPANTS_PER_PAGE + index + 1}</td>
-                        <td>{p.email}</td>
                         <td>
-                          <span className={`badge ${hasOrdered(p.breakfast) ? 'yes' : 'no'}`}>
-                            {hasOrdered(p.breakfast) ? <Check size={14} style={{ verticalAlign: '-0.15em' }} aria-label="Yes" /> : <X size={14} style={{ verticalAlign: '-0.15em' }} aria-label="No" />}
-                          </span>
+                          {p.name ? <><strong>{p.name}</strong><br /><small>{p.email}</small></> : p.email}
                         </td>
-                        <td>
-                          <span className={`badge ${hasOrdered(p.lunch) ? 'yes' : 'no'}`}>
-                            {hasOrdered(p.lunch) ? <Check size={14} style={{ verticalAlign: '-0.15em' }} aria-label="Yes" /> : <X size={14} style={{ verticalAlign: '-0.15em' }} aria-label="No" />}
-                          </span>
-                        </td>
-                        <td>
-                          <span className={`badge ${hasOrdered(p.snacks) ? 'yes' : 'no'}`}>
-                            {hasOrdered(p.snacks) ? <Check size={14} style={{ verticalAlign: '-0.15em' }} aria-label="Yes" /> : <X size={14} style={{ verticalAlign: '-0.15em' }} aria-label="No" />}
-                          </span>
-                        </td>
+                        {MEAL_SECTIONS.map(({ key }) => (
+                          <td key={key}>
+                            <span className={`badge ${hasOrdered(p[key]) ? 'yes' : 'no'}`}>
+                              {hasOrdered(p[key]) ? <Check size={14} style={{ verticalAlign: '-0.15em' }} aria-label="Yes" /> : <X size={14} style={{ verticalAlign: '-0.15em' }} aria-label="No" />}
+                            </span>
+                          </td>
+                        ))}
                       </tr>
                     ))}
                   </tbody>
@@ -529,7 +584,8 @@ const goToPreviousPage = () => {
                   <span title="Breakfast"><Coffee size={14} className="inline-icon" />{r.breakfast}</span>
                   <span title="Lunch"><Soup size={14} className="inline-icon" />{r.lunch}</span>
                   <span title="Snacks"><Cookie size={14} className="inline-icon" />{r.snacks}</span>
-                  <span className="total-badge">{r.breakfast + r.lunch + r.snacks} total</span>
+                  <span title="Dinner"><ChefHat size={14} className="inline-icon" />{Number(r.dinner) || 0}</span>
+                  <span className="total-badge">{mealTotal(r)} total</span>
                 </div>
               </div>
             ))}

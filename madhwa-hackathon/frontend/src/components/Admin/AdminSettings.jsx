@@ -25,8 +25,9 @@ const AdminSettings = () => {
 
       if (settingsSnap.exists()) {
         const data = settingsSnap.data();
-        setDeadlineHour(data.deadlineHour || 21);
-        setDeadlineMinute(data.deadlineMinute || 0);
+        // ?? keeps a midnight (0) deadline instead of replacing it with 21
+        setDeadlineHour(data.deadlineHour ?? 21);
+        setDeadlineMinute(data.deadlineMinute ?? 0);
       }
     } catch (error) {
       console.error('Error fetching settings:', error);

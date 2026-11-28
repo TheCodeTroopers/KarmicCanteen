@@ -3,7 +3,8 @@ import React, { useState, useEffect } from 'react';
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { getLocalDateString } from '../../utils/dateUtils';
-import { RefreshCw, Users, CheckCircle2, Utensils, Coffee, Soup, Cookie } from 'lucide-react';
+import { isMealActive } from '../../utils/mealSelectionUtils';
+import { RefreshCw, Users, CheckCircle2, Utensils, Coffee, Soup, Cookie, ChefHat } from 'lucide-react';
 import './AnalyticsDashboard.css';
 
 const AnalyticsDashboard = () => {
@@ -14,7 +15,8 @@ const AnalyticsDashboard = () => {
     participationRate: 0,
     breakfastOrders: 0,
     lunchOrders: 0,
-    snacksOrders: 0
+    snacksOrders: 0,
+    dinnerOrders: 0
   });
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState(new Date());
@@ -46,28 +48,31 @@ const AnalyticsDashboard = () => {
       let breakfastCount = 0;
       let lunchCount = 0;
       let snacksCount = 0;
+      let dinnerCount = 0;
       const participatingUsers = new Set();
 
       try {
-        // Fetch today's meal selections from the correct path
+        // Fetch tomorrow's meal selections (the day the kitchen is planning for)
         const selectionsPath = collection(db, 'mealSelections', tomorrow, 'users');
         const selectionsSnapshot = await getDocs(selectionsPath);
-        
-        // Empty item lists are not a selection (the weekly view can save empty days)
-        const hasSelection = (value) => (Array.isArray(value) ? value.length > 0 : Boolean(value));
 
+        // isMealActive skips cancelled bookings and empty item lists
         selectionsSnapshot.docs.forEach(doc => {
           const data = doc.data();
-          if (hasSelection(data.breakfast)) {
+          if (isMealActive(data, 'breakfast')) {
             breakfastCount++;
             participatingUsers.add(doc.id);
           }
-          if (hasSelection(data.lunch)) {
+          if (isMealActive(data, 'lunch')) {
             lunchCount++;
             participatingUsers.add(doc.id);
           }
-          if (hasSelection(data.snacks)) {
+          if (isMealActive(data, 'snacks')) {
             snacksCount++;
+            participatingUsers.add(doc.id);
+          }
+          if (isMealActive(data, 'dinner')) {
+            dinnerCount++;
             participatingUsers.add(doc.id);
           }
         });
@@ -77,7 +82,7 @@ const AnalyticsDashboard = () => {
       }
 
       const todayParticipants = participatingUsers.size;
-      const totalMealsOrdered = breakfastCount + lunchCount + snacksCount;
+      const totalMealsOrdered = breakfastCount + lunchCount + snacksCount + dinnerCount;
       const participationRate = totalEmployees > 0 
         ? ((todayParticipants / totalEmployees) * 100).toFixed(1)
         : 0;
@@ -89,7 +94,8 @@ const AnalyticsDashboard = () => {
         participationRate,
         breakfastOrders: breakfastCount,
         lunchOrders: lunchCount,
-        snacksOrders: snacksCount
+        snacksOrders: snacksCount,
+        dinnerOrders: dinnerCount
       });
 
       setLastUpdated(new Date());
@@ -133,6 +139,12 @@ const AnalyticsDashboard = () => {
         value: analytics.snacksOrders,
         percentage: (analytics.snacksOrders / total * 100).toFixed(0),
         color: '#a855f7'
+      },
+      {
+        name: 'Dinner',
+        value: analytics.dinnerOrders,
+        percentage: (analytics.dinnerOrders / total * 100).toFixed(0),
+        color: '#6366f1'
       }
     ];
   };
@@ -184,7 +196,7 @@ const AnalyticsDashboard = () => {
           </div>
           <div className="stat-content">
             <div className="stat-value">{analytics.todayParticipants}</div>
-            <div className="stat-label">Today's Participants</div>
+            <div className="stat-label">Tomorrow's Participants</div>
           </div>
         </div>
 
@@ -194,7 +206,7 @@ const AnalyticsDashboard = () => {
           </div>
           <div className="stat-content">
             <div className="stat-value">{analytics.totalMealsOrdered}</div>
-            <div className="stat-label">Total Meals Ordered</div>
+            <div className="stat-label">Meals Ordered for Tomorrow</div>
           </div>
         </div>
       </div>
@@ -218,7 +230,7 @@ const AnalyticsDashboard = () => {
 
       {/* Meal Distribution Chart */}
       <div className="chart-section">
-        <h3>Today's Meal Distribution</h3>
+        <h3>Tomorrow's Meal Distribution</h3>
         <div className="donut-chart-container">
           <svg viewBox="0 0 200 200" className="donut-chart">
             <circle
@@ -251,6 +263,17 @@ const AnalyticsDashboard = () => {
               strokeWidth="40"
               strokeDasharray={`${(analytics.snacksOrders / analytics.totalMealsOrdered * 502.65) || 0} 502.65`}
               strokeDashoffset={`-${((analytics.breakfastOrders + analytics.lunchOrders) / analytics.totalMealsOrdered * 502.65) || 0}`}
+              transform="rotate(-90 100 100)"
+            />
+            <circle
+              cx="100"
+              cy="100"
+              r="80"
+              fill="none"
+              stroke="#6366f1"
+              strokeWidth="40"
+              strokeDasharray={`${(analytics.dinnerOrders / analytics.totalMealsOrdered * 502.65) || 0} 502.65`}
+              strokeDashoffset={`-${((analytics.breakfastOrders + analytics.lunchOrders + analytics.snacksOrders) / analytics.totalMealsOrdered * 502.65) || 0}`}
               transform="rotate(-90 100 100)"
             />
             <circle cx="100" cy="100" r="60" fill="white" />
@@ -313,6 +336,20 @@ const AnalyticsDashboard = () => {
           <div className="meal-stats">
             <div className="meal-count">{analytics.snacksOrders}</div>
             <div className="meal-percentage">{getMealPercentage(analytics.snacksOrders)}%</div>
+          </div>
+        </div>
+
+        <div className="meal-breakdown-card">
+          <div className="meal-icon-wrapper" style={{ background: '#e0e7ff' }}>
+            <ChefHat size={26} className="meal-icon" style={{ color: '#4f46e5' }} />
+          </div>
+          <div className="meal-info">
+            <h4>Dinner</h4>
+            <p>{analytics.dinnerOrders} orders</p>
+          </div>
+          <div className="meal-stats">
+            <div className="meal-count">{analytics.dinnerOrders}</div>
+            <div className="meal-percentage">{getMealPercentage(analytics.dinnerOrders)}%</div>
           </div>
         </div>
       </div>

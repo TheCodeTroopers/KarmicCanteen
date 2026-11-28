@@ -1,15 +1,47 @@
+// src/utils/mealSelectionUtils.js
+//
+// Shared helpers for employee meal selections stored at
+// mealSelections/{date}/users/{uid}.
+//
+// Employees choose per meal only (yes/no). The admin's menu decides what is
+// served, so selections are stored as booleans: { breakfast: true, lunch: false, ... }.
+// Older records may hold arrays of item names; a non-empty array counts as "yes".
+
 export const MEAL_KEYS = ['breakfast', 'lunch', 'snacks', 'dinner'];
 
-export const createEmptyMealItemsMap = () => ({
-  breakfast: [],
-  lunch: [],
-  snacks: [],
-  dinner: []
+export const createEmptyMealChoices = () => ({
+  breakfast: false,
+  lunch: false,
+  snacks: false,
+  dinner: false
 });
 
+/** True when a stored meal value means the employee wants that meal. */
+export const isMealSelected = (value) => {
+  if (Array.isArray(value)) return value.length > 0;
+  return value === true;
+};
+
+/** True when the selection document has been cancelled by the employee. */
+export const isCancelledSelection = (data) =>
+  String(data?.status || '').trim().toLowerCase() === 'cancelled';
+
+/** True when the employee is actually eating this meal (selected and not cancelled). */
+export const isMealActive = (data, mealKey) =>
+  Boolean(data) && !isCancelledSelection(data) && isMealSelected(data[mealKey]);
+
+/** Current yes/no choices for every meal; all false for a cancelled booking. */
+export const getMealChoicesFromSelection = (data) => {
+  const choices = createEmptyMealChoices();
+  if (!data || isCancelledSelection(data)) return choices;
+  MEAL_KEYS.forEach((key) => {
+    choices[key] = isMealSelected(data[key]);
+  });
+  return choices;
+};
+
 /**
- * Normalizes raw menu items into { name, available } objects.
- * Preserves unavailable items so the UI can display them as non-selectable.
+ * Normalizes raw menu items into { name, available } objects for display.
  */
 export const normalizeMealItemsForSelection = (raw) => {
   if (!raw) return [];
@@ -32,65 +64,62 @@ export const normalizeMealItemsForSelection = (raw) => {
 };
 
 /**
- * Step 1: Toggle an individual item's highlight state within a single meal category.
- * Unavailable items cannot be selected.
+ * Builds the mealSelections/{date}/users/{uid} payload from yes/no meal choices.
  */
-export const toggleMealItemHighlight = (highlightedMap, mealKey, itemName, isAvailable = true) => {
-  if (!isAvailable || !itemName || !MEAL_KEYS.includes(mealKey)) {
-    return highlightedMap;
-  }
-
-  const current = highlightedMap[mealKey] || [];
-  const exists = current.includes(itemName);
-  const nextList = exists
-    ? current.filter((name) => name !== itemName)
-    : [...current, itemName];
-
-  return {
-    ...highlightedMap,
-    [mealKey]: nextList
-  };
-};
-
-/**
- * Step 2: Confirm ONLY the individually highlighted items for the given meal category.
- * Does not select all items in the category.
- */
-export const confirmCategorySelection = (highlightedMap, confirmedMap, mealKey) => {
-  if (!MEAL_KEYS.includes(mealKey)) return confirmedMap;
-  const highlighted = highlightedMap[mealKey] || [];
-
-  return {
-    ...confirmedMap,
-    [mealKey]: [...highlighted]
-  };
-};
-
-/**
- * Builds the Firestore mealSelections/{date}/users/{uid} payload from confirmed items.
- * Keeps top-level breakfast/lunch/snacks/dinner as booleans for Firestore rules and
- * report compatibility, while storing exact item choices in selectedItems.
- */
-export const buildBookingPayload = ({ uid, email = '', dateStr, confirmedItems, isModified = false }) => {
-  const safeConfirmed = {
-    breakfast: [...(confirmedItems?.breakfast || [])],
-    lunch: [...(confirmedItems?.lunch || [])],
-    snacks: [...(confirmedItems?.snacks || [])],
-    dinner: [...(confirmedItems?.dinner || [])]
-  };
-
-  return {
+export const buildBookingPayload = ({ uid, email = '', dateStr, meals, isModified = false }) => {
+  const payload = {
     employeeId: uid,
     userId: uid,
     email,
     date: dateStr,
-    breakfast: safeConfirmed.breakfast.length > 0,
-    lunch: safeConfirmed.lunch.length > 0,
-    snacks: safeConfirmed.snacks.length > 0,
-    dinner: safeConfirmed.dinner.length > 0,
-    selectedItems: safeConfirmed,
     status: 'Confirmed',
     timestamp: new Date().toISOString(),
     modified: Boolean(isModified)
   };
+  MEAL_KEYS.forEach((key) => {
+    payload[key] = meals?.[key] === true;
+  });
+  return payload;
+};
+
+/**
+ * Builds the payload for cancelling a booking. All meals are set to false so
+ * no report can count a cancelled order; what was booked is kept in
+ * cancelledMeals for the order history.
+ */
+export const buildCancelledPayload = (raw = {}, { uid, email = '', dateStr, now = new Date() }) => {
+  const cancellationTimestamp = now.toISOString();
+  const cancelledMeals = {};
+  MEAL_KEYS.forEach((key) => {
+    cancelledMeals[key] = isMealSelected(raw[key]) || raw.cancelledMeals?.[key] === true;
+  });
+
+  const payload = {
+    ...raw,
+    employeeId: uid,
+    userId: uid,
+    email,
+    date: dateStr,
+    status: 'cancelled',
+    cancelledAt: cancellationTimestamp,
+    cancellationTimestamp,
+    cancellationDate: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`,
+    cancellationTime: now.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: true
+    }),
+    cancelledMeals
+  };
+  MEAL_KEYS.forEach((key) => {
+    payload[key] = false;
+  });
+  return payload;
+};
+
+/** Labels of the meals marked true in a choices/cancelledMeals map. */
+export const getSelectedMealLabels = (choices = {}) => {
+  const labels = { breakfast: 'Breakfast', lunch: 'Lunch', snacks: 'Snacks', dinner: 'Dinner' };
+  return MEAL_KEYS.filter((key) => choices[key] === true).map((key) => labels[key]);
 };

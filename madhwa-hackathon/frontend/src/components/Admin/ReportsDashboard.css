@@ -102,6 +102,10 @@
   .stat-card.snacks .stat-icon {
     background: rgba(187, 200, 99, 0.3);
   }
+
+  .stat-card.dinner .stat-icon {
+    background: rgba(99, 102, 241, 0.15);
+  }
   
   .stat-card.total .stat-icon {
     background: rgba(49, 105, 78, 0.2);

@@ -20,7 +20,7 @@ const ALLOWED_ORIGINS = [
   'http://localhost:5173',
   'http://localhost:4173',
   'https://karmic-canteen.vercel.app',
-  'https://karmic-canteen-web.vercel.app/'
+  'https://karmic-canteen-web.vercel.app'
 ];
 
 /**
