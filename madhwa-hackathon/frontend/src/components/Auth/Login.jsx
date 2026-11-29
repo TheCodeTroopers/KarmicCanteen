@@ -3,11 +3,13 @@ import React, { useState } from 'react';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { useAuth } from '../../context/AuthContext';
 import { auth } from '../../firebase/config';
+import { Eye, EyeOff } from 'lucide-react';
 import './Login.css';
 
 const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
@@ -174,15 +176,28 @@ const Login = () => {
             </div>
 
             <div className="form-group">
-              <label>Password</label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Your password"
-                required
-                autoComplete="current-password"
-              />
+              <label htmlFor="login-password">Password</label>
+              <div className="password-input-wrap">
+                <input
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Your password"
+                  required
+                  autoComplete="current-password"
+                />
+                <button
+                  type="button"
+                  className="password-toggle-btn"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
               <div className="forgot-password-link-container">
                 <button
                   type="button"
@@ -208,7 +223,7 @@ const Login = () => {
           </form>
         )}
 
-        {/* Development Helper - Remove in production */}
+        {/* Development helper: only shown on the local dev server (npm run dev) */}
         {!isForgotPassword && import.meta.env.DEV && (
           <div className="test-credentials">
             <p style={{ fontSize: '12px', color: '#666', marginTop: '16px' }}>

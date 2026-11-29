@@ -15,6 +15,8 @@ import {
   Trash2,
   Upload,
   ClipboardList,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import {
   collection,
@@ -41,6 +43,7 @@ const SuperAdminDashboard = () => {
   const [activeView, setActiveView] = useState('overview');
   const [adminForm, setAdminForm] = useState({ name: '', email: '', password: '' });
   const [showAdminForm, setShowAdminForm] = useState(false);
+  const [showAdminPassword, setShowAdminPassword] = useState(false);
   const [adminToRemove, setAdminToRemove] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -471,14 +474,26 @@ const SuperAdminDashboard = () => {
           </label>
           <label>
             Temporary password
-            <input
-              required
-              type="password"
-              minLength={6}
-              value={adminForm.password}
-              onChange={e => setAdminForm({ ...adminForm, password: e.target.value })}
-              placeholder="At least 6 characters"
-            />
+            <span className="password-input-wrapper">
+              <input
+                required
+                type={showAdminPassword ? 'text' : 'password'}
+                minLength={6}
+                className="password-input"
+                value={adminForm.password}
+                onChange={e => setAdminForm({ ...adminForm, password: e.target.value })}
+                placeholder="At least 6 characters"
+              />
+              <button
+                type="button"
+                className="password-toggle-btn"
+                onClick={() => setShowAdminPassword(prev => !prev)}
+                aria-label={showAdminPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showAdminPassword}
+              >
+                {showAdminPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </span>
           </label>
         </div>
         <div className="admin-form-actions">

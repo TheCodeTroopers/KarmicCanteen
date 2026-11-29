@@ -938,3 +938,249 @@
   }
 }
 
+
+/* ========================================================
+   SLIM MY ORDERS
+   ======================================================== */
+.my-orders-card.is-slim {
+  border-radius: 12px;
+  padding: 12px 16px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: #ffffff;
+}
+
+.slim-orders-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.slim-orders-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary, #0f172a);
+}
+
+.slim-orders-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: #f1f5f9;
+}
+
+.slim-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary, #64748b);
+  cursor: pointer;
+}
+
+.slim-tab.active {
+  background: #ffffff;
+  color: var(--accent-primary, #1a6dcc);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+
+.slim-tab-count {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.8;
+}
+
+.slim-refresh-btn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--text-secondary, #64748b);
+  cursor: pointer;
+}
+
+.slim-refresh-btn:hover:not(:disabled) {
+  color: var(--accent-primary, #1a6dcc);
+}
+
+.slim-refresh-btn.spinning svg {
+  animation: spin 0.8s linear infinite;
+}
+
+.my-orders-card.is-slim .my-orders-message {
+  margin: 10px 0 0;
+}
+
+.slim-orders-empty {
+  margin: 10px 0 2px;
+  font-size: 13px;
+  color: var(--text-secondary, #64748b);
+}
+
+.slim-orders-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.slim-order-row {
+  display: grid;
+  grid-template-columns: minmax(120px, auto) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 2px;
+  border-top: 1px solid #f1f5f9;
+  font-size: 14px;
+}
+
+.slim-order-row:first-child {
+  border-top: none;
+}
+
+.slim-order-date {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.slim-order-date strong {
+  font-weight: 600;
+  color: var(--text-primary, #0f172a);
+}
+
+.slim-order-meals {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary, #475569);
+}
+
+.slim-order-row.is-cancelled .slim-order-meals {
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+
+.slim-order-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.slim-order-status.is-booked {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.slim-order-status.is-cancelled {
+  color: #b91c1c;
+  background: #fee2e2;
+}
+
+.slim-order-status.is-locked {
+  color: #9a3412;
+  background: #ffedd5;
+}
+
+.slim-order-status.is-muted {
+  color: #475569;
+  background: #f1f5f9;
+}
+
+.slim-order-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 64px;
+}
+
+.slim-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary, #64748b);
+  cursor: pointer;
+}
+
+.slim-icon-btn:hover:not(:disabled) {
+  background: #f1f5f9;
+  color: var(--accent-primary, #1a6dcc);
+}
+
+.slim-icon-btn.is-danger:hover:not(:disabled) {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.slim-show-more {
+  display: block;
+  margin: 6px auto 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-primary, #1a6dcc);
+  cursor: pointer;
+  padding: 4px 8px;
+}
+
+@media (max-width: 640px) {
+  .my-orders-card.is-slim {
+    padding: 10px 12px;
+  }
+
+  .slim-orders-tabs {
+    order: 3;
+    width: 100%;
+  }
+
+  .slim-tab {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .slim-order-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "date status actions"
+      "meals meals meals";
+    row-gap: 2px;
+    padding: 8px 2px;
+  }
+
+  .slim-order-date { grid-area: date; }
+  .slim-order-meals { grid-area: meals; font-size: 13px; }
+  .slim-order-status { grid-area: status; }
+  .slim-order-actions { grid-area: actions; min-width: 0; }
+}

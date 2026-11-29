@@ -1267,3 +1267,146 @@
   height: 12px;
   width: 45%;
 }
+
+/* ========================================================
+   COMPACT ONE-MONTH CALENDAR
+   ======================================================== */
+.compact-calendar-card {
+  background: #ffffff;
+  border: 1px solid rgba(26, 109, 204, 0.12);
+  border-radius: var(--radius-md, 12px);
+  padding: 14px 16px 12px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
+}
+
+.compact-calendar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.compact-month-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-primary, #0f172a);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.compact-calendar-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.compact-nav-btn,
+.compact-today-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  border: 1px solid rgba(26, 109, 204, 0.2);
+  background: #ffffff;
+  color: var(--accent-primary, #1a6dcc);
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.compact-nav-btn {
+  width: 32px;
+}
+
+.compact-today-btn {
+  padding: 0 12px;
+}
+
+.compact-nav-btn:hover,
+.compact-today-btn:hover {
+  background: rgba(26, 109, 204, 0.08);
+}
+
+.compact-calendar-card .weekday-cell {
+  font-size: 12px;
+  padding: 4px 0;
+}
+
+.compact-calendar-card .days-grid {
+  gap: 4px;
+}
+
+/* Fixed-height cells so a full-width month stays short */
+.compact-calendar-card .day-cell-btn,
+.compact-calendar-card .day-cell-empty {
+  aspect-ratio: auto;
+  height: 48px;
+}
+
+.compact-calendar-card .day-cell-btn {
+  border-radius: 8px;
+}
+
+.compact-calendar-card .day-cell-btn:hover {
+  transform: none;
+}
+
+.compact-calendar-card .day-number {
+  font-size: 14px;
+}
+
+.compact-calendar-card .indicator-dot {
+  width: 5px;
+  height: 5px;
+}
+
+.compact-calendar-card .day-indicators-container {
+  height: 6px;
+  margin-top: 3px;
+}
+
+.compact-calendar-card .day-cell-btn.is-booked:not(.is-selected) {
+  background: rgba(59, 130, 246, 0.08);
+}
+
+.compact-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(26, 109, 204, 0.08);
+  font-size: 12px;
+  color: var(--text-secondary, #64748b);
+}
+
+.compact-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.compact-legend-hint {
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .compact-calendar-card {
+    padding: 12px 10px 10px;
+  }
+
+  .compact-calendar-card .day-cell-btn,
+  .compact-calendar-card .day-cell-empty {
+    height: 42px;
+  }
+
+  .compact-legend-hint {
+    margin-left: 0;
+    width: 100%;
+  }
+}

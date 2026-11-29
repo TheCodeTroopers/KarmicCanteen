@@ -18,7 +18,6 @@ import {
 } from '../../utils/mealSelectionUtils';
 import {
   X,
-  Calendar,
   Clock,
   Coffee,
   Soup,
@@ -28,11 +27,8 @@ import {
   AlertTriangle,
   XCircle,
   AlertCircle,
-  Save,
   Ban,
-  Info,
   Check,
-  Plus,
   History
 } from 'lucide-react';
 import './MonthlyDateDetailPanel.css';
@@ -57,8 +53,7 @@ const MonthlyDateDetailPanel = ({
   bookingData,
   deadlineHour = 21,
   deadlineMinute = 0,
-  onBookingUpdated,
-  isDefaultMenu = false
+  onBookingUpdated
 }) => {
   const { currentUser } = useAuth();
   const todayStr = getLocalDateString(new Date());
@@ -424,282 +419,143 @@ const MonthlyDateDetailPanel = ({
 
   if (!isOpen) return null;
 
-  const StatusIcon = bookingStatus.icon;
+  const isLocked = isPastDate || isSunday || deadlineInfo.passed;
+  const shortDate = (() => {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric'
+    });
+  })();
 
   return (
-    <div className="detail-panel-overlay" onClick={onClose} role="dialog" aria-modal="true">
-      <div 
-        className="detail-panel-container" 
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Mobile handle indicator */}
-        <div className="mobile-drawer-handle" />
-
-        {/* Panel Header */}
-        <div className="detail-panel-header">
-          <div className="panel-header-title">
-            <div className="panel-badge-group">
-              <span className="panel-weekday-badge">{dateInfo.weekday}</span>
-              {dateInfo.relative && (
-                <span className={`panel-relative-badge badge-${dateInfo.relative.toLowerCase()}`}> 
-                  {dateInfo.relative}
-                </span>
-              )}
-              {isDefaultMenu && (
-                <span className="panel-default-badge badge-default">(Default Menu)</span>
-              )}
-            </div>
-            <h2>{dateInfo.formatted}</h2>
+    <div className="booking-pop-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label={`Meals for ${dateInfo.weekday}, ${dateInfo.formatted}`}>
+      <div className="booking-pop" onClick={(e) => e.stopPropagation()}>
+        <div className="booking-pop-header">
+          <div className="booking-pop-heading">
+            <h2>
+              {shortDate}
+              {dateInfo.relative === 'Tomorrow' && <span className="booking-pop-relative">Tomorrow</span>}
+            </h2>
+            <span className={`booking-pop-status status-${bookingStatus.key}`}>{bookingStatus.label}</span>
           </div>
-
-          <button 
-            type="button" 
-            className="panel-close-btn" 
+          <button
+            type="button"
+            className="booking-pop-close"
             onClick={onClose}
-            aria-label="Close details panel"
+            aria-label="Close"
           >
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
 
-        {/* Past Date Historical Banner */}
-        {isPastDate && (
-          <div className="past-historical-banner">
-            <History size={16} />
-            <span>Past Date (Historical View) — Menus and booking records are read-only.</span>
-          </div>
-        )}
+        <p className="booking-pop-deadline">
+          <Clock size={12} /> {deadlineInfo.text}
+        </p>
 
-        {/* Status & Deadline Banner */}
-        <div className="panel-status-card">
-          <div className="status-header-row">
-            <div className={`status-pill-large ${bookingStatus.className}`}> 
-              <StatusIcon size={16} />
-              <span>{bookingStatus.label}</span>
-            </div>
-
-            <div className="deadline-time-badge" title="Booking cutoff time">
-              <Clock size={13} />
-              <span>{deadlineInfo.text}</span>
-            </div>
-          </div>
-          <p className="status-description">{bookingStatus.description}</p>
-        </div>
-
-        {/* Feedback Message Banner */}
         {message.text && (
-          <div className={`panel-message ${message.type}`}>
-            {message.type === 'success' ? (
-              <CheckCircle2 size={16} />
-            ) : (
-              <AlertTriangle size={16} />
-            )}
+          <div className={`booking-pop-message ${message.type}`} role="status">
+            {message.type === 'success' ? <CheckCircle2 size={14} /> : <AlertTriangle size={14} />}
             <span>{message.text}</span>
           </div>
         )}
 
-        {/* Meal Categories Grid */}
-        <div className="panel-content-body">
-          <div className="panel-section-title">
-            <h3>{isPastDate ? 'Historical Menu & Selections' : 'Published Menu & Meal Booking'}</h3>
-            <span className="section-subtitle">
-              {isPastDate 
-                ? 'Review meals and past pre-orders for this date'
-                : 'Choose which meals you want — the menu is set by the canteen'}
-            </span>
-          </div>
-
-          <div className="meal-categories-list">
-            {MEAL_CONFIG.map(({ key, label, icon: MealIcon, timing }) => {
-              const items = publishedMealItems[key];
-              const availableItems = items.filter((i) => i.available);
+        {isSunday ? (
+          <p className="booking-pop-note"><Ban size={14} /> Sunday is a holiday — no meals.</p>
+        ) : (
+          <ul className="booking-pop-meals">
+            {MEAL_CONFIG.map((meal) => {
+              const { key, label } = meal;
+              const availableItems = publishedMealItems[key].filter((i) => i.available);
               const isPublished = availableItems.length > 0;
               const isChosen = mealChoices[key] === true;
-              const isPreordered = savedChoices[key] === true;
+              const canToggle = isPublished && !isLocked && !saving && !cancelling;
 
               return (
-                <div
-                  key={key}
-                  className={`meal-row-card ${isChosen ? 'is-selected' : ''} ${!isPublished ? 'is-unpublished' : ''} ${isPastDate ? 'is-past-card' : ''}`}
-                >
-                  <div className="meal-row-header">
-                    <div className="meal-title-group">
-                      <div className="meal-icon-box">
-                        <MealIcon size={18} />
-                      </div>
-                      <div>
-                        <h4>{label}</h4>
-                        <span className="meal-timing-tag">
-                          <Clock size={11} /> {timing}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Yes/No toggle for this meal */}
-                    <div className="meal-selection-control">
-                      {isPastDate ? (
-                        isPreordered ? (
-                          <span className="historical-booked-badge">
-                            <CheckCircle2 size={12} /> Booked
-                          </span>
-                        ) : (
-                          <span className="historical-not-booked-badge">
-                            Not Booked
-                          </span>
-                        )
-                      ) : isSunday ? (
-                        <span className="unpublished-badge">
-                          Holiday – No Meals
-                        </span>
-                      ) : isPublished ? (
-                        <button
-                          type="button"
-                          className={`category-select-btn ${isChosen ? 'is-confirmed' : ''}`}
-                          disabled={isSunday || deadlineInfo.passed || saving || cancelling}
-                          onClick={() => handleToggleMeal(key)}
-                          aria-pressed={isChosen}
-                          aria-label={`${isChosen ? 'Remove' : 'Add'} ${label}`}
-                        >
-                          {isChosen ? <Check size={13} /> : <Plus size={13} />}
-                          <span>{isChosen ? `${label} added` : `Add ${label}`}</span>
-                        </button>
-                      ) : (
-                        <span className="unpublished-badge">
-                          Menu Not Published
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Menu items set by the admin (read-only) */}
-                  <div className="meal-items-content">
-                    {isSunday ? (
-                      <p className="no-menu-text">
-                        <Ban size={13} />
-                        <span>Holiday – No Meals on Sunday.</span>
-                      </p>
-                    ) : items.length > 0 ? (
-                      <div className="menu-items-pill-wrap" aria-label={`${label} menu`}>
-                        {items.map((item, idx) => (
-                          <span
-                            key={idx}
-                            className={`menu-item-chip is-static ${isChosen ? 'is-confirmed-item' : ''} ${!item.available ? 'is-unavailable' : ''}`}
-                          >
-                            <span>{item.name}</span>
-                            {!item.available && <span className="chip-unavailable-tag">Unavailable</span>}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="no-menu-text">
-                        <Info size={13} />
-                        <span>Admin did not set a menu for {label} on this date.</span>
-                      </p>
-                    )}
-                  </div>
-
-                  {isPreordered && !isPastDate && (
-                    <div className="preorder-indicator">
-                      <CheckCircle2 size={12} /> Currently booked on your record
-                    </div>
-                  )}
-                </div>
+                <li key={key}>
+                  <button
+                    type="button"
+                    className={`booking-pop-meal ${isChosen ? 'is-chosen' : ''} ${!isPublished ? 'is-empty' : ''}`}
+                    onClick={() => handleToggleMeal(key)}
+                    disabled={!canToggle}
+                    aria-pressed={isChosen}
+                  >
+                    <meal.icon size={18} className="booking-pop-meal-icon" />
+                    <span className="booking-pop-meal-text">
+                      <strong>{label}</strong>
+                      <span className="booking-pop-items">
+                        {isPublished
+                          ? availableItems.map((i) => i.name).join(', ')
+                          : 'No menu set'}
+                      </span>
+                    </span>
+                    <span className="booking-pop-check" aria-hidden="true">
+                      {isChosen && <Check size={14} strokeWidth={3} />}
+                    </span>
+                  </button>
+                </li>
               );
             })}
+          </ul>
+        )}
+
+        {!isSunday && (
+          <div className="booking-pop-footer">
+            {showCancelConfirm ? (
+              <div className="booking-pop-confirm">
+                <span>Cancel your meals for {shortDate}?</span>
+                <div className="booking-pop-actions">
+                  <button
+                    type="button"
+                    className="booking-pop-btn is-ghost"
+                    onClick={() => setShowCancelConfirm(false)}
+                    disabled={cancelling}
+                  >
+                    Keep
+                  </button>
+                  <button
+                    type="button"
+                    className="booking-pop-btn is-danger"
+                    onClick={handleCancelBooking}
+                    disabled={cancelling}
+                  >
+                    {cancelling ? 'Cancelling…' : 'Yes, cancel'}
+                  </button>
+                </div>
+              </div>
+            ) : isLocked ? (
+              <p className="booking-pop-locked">
+                {isPastDate ? 'This date has passed.' : 'Booking is closed for this date.'}
+              </p>
+            ) : (
+              <div className="booking-pop-actions">
+                {cancellationEligible.eligible && (
+                  <button
+                    type="button"
+                    className="booking-pop-btn is-ghost is-danger-text"
+                    onClick={() => setShowCancelConfirm(true)}
+                    disabled={saving || cancelling}
+                  >
+                    Cancel booking
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="booking-pop-btn is-primary"
+                  onClick={handleSaveBooking}
+                  disabled={saving || cancelling || !hasFormChanges}
+                >
+                  {saving
+                    ? 'Saving…'
+                    : bookingData && bookingData.count > 0
+                      ? 'Save changes'
+                      : 'Book meals'}
+                </button>
+              </div>
+            )}
           </div>
-
-          {/* Booking Summary of the chosen meals */}
-          {!isPastDate && !isSunday && (
-            <div className="booking-items-summary-card">
-              <h4>Booking Summary</h4>
-              {getSelectedMealLabels(mealChoices).length > 0 ? (
-                <ul className="booking-summary-list">
-                  {getSelectedMealLabels(mealChoices).map((label) => (
-                    <li key={label}>
-                      <strong>{label}</strong>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="booking-summary-empty">
-                  Tap Add on the meals you want, then confirm your booking.
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Panel Footer Actions */}
-        <div className="detail-panel-footer">
-          {showCancelConfirm ? (
-            <div className="cancel-confirm-box">
-              <div className="confirm-text">
-                <AlertTriangle size={18} style={{ color: '#dc2626' }} />
-                <span>Are you sure you want to cancel your meal booking for this date?</span>
-              </div>
-              <div className="confirm-actions">
-                <button
-                  type="button"
-                  className="btn-danger-confirm"
-                  onClick={handleCancelBooking}
-                  disabled={cancelling}
-                >
-                  {cancelling ? 'Cancelling...' : 'Yes, Cancel Booking'}
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary-cancel"
-                  onClick={() => setShowCancelConfirm(false)}
-                  disabled={cancelling}
-                >
-                  Keep Booking
-                </button>
-              </div>
-            </div>
-          ) : isSunday ? (
-            <div className="past-footer-notice">
-              <Ban size={16} />
-              <span>Holiday – No Meals • Meal booking is disabled on Sundays.</span>
-            </div>
-          ) : isPastDate ? (
-            <div className="past-footer-notice">
-              <History size={16} />
-              <span>Historical record • Bookings cannot be made or cancelled for past dates.</span>
-            </div>
-          ) : (
-            <div className="panel-actions-row">
-              {cancellationEligible.eligible && (
-                <button
-                  type="button"
-                  className="btn-cancel-booking"
-                  onClick={() => setShowCancelConfirm(true)}
-                  disabled={saving || cancelling}
-                >
-                  <Ban size={15} />
-                  <span>Cancel Booking</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                className="btn-save-booking"
-                onClick={handleSaveBooking}
-                disabled={deadlineInfo.passed || saving || cancelling || !hasFormChanges}
-              >
-                <Save size={15} />
-                <span>
-                  {saving 
-                    ? 'Saving...' 
-                    : deadlineInfo.passed 
-                      ? 'Selection Closed' 
-                      : bookingData && bookingData.count > 0 
-                        ? 'Update Meal Booking' 
-                        : 'Confirm Meal Booking'}
-                </span>
-              </button>
-            </div>
-          )}
-        </div>
+        )}
       </div>
     </div>
   );

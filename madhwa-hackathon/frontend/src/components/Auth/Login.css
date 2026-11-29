@@ -1,12 +1,13 @@
 /* Login Page - Premium Modern Design */
 
+/* Fixed to the window so the app's page padding can't make it scroll;
+   it only scrolls if the card is taller than a very short screen. */
 .login-container {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
   background: linear-gradient(145deg, #f0f5ff 0%, #f7f9fc 40%, #ffffff 100%);
-  position: relative;
   overflow-y: auto;
   overflow-x: hidden;
   padding: var(--space-lg);
@@ -24,7 +25,8 @@
 /* Decorative Background Elements */
 .login-container::before {
   content: "";
-  position: absolute;
+  position: fixed; /* fixed: decoration never adds scroll */
+  pointer-events: none;
   width: 700px;
   height: 700px;
   background: radial-gradient(circle, rgba(26, 109, 204, 0.06) 0%, transparent 70%);
@@ -36,7 +38,8 @@
 
 .login-container::after {
   content: "";
-  position: absolute;
+  position: fixed;
+  pointer-events: none;
   width: 550px;
   height: 550px;
   background: radial-gradient(circle, rgba(8, 145, 178, 0.05) 0%, transparent 70%);
@@ -69,6 +72,7 @@
     0 0 0 1px rgba(255, 255, 255, 0.8) inset;
   width: 100%;
   max-width: 440px;
+  margin: auto; /* centred; still scrollable on very short screens */
   position: relative;
   z-index: 1;
   animation: cardEnter 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -167,6 +171,42 @@
 
 .form-group input:hover:not(:focus) {
   border-color: #cbd5e1;
+}
+
+/* Password field with show/hide button */
+.password-input-wrap {
+  position: relative;
+}
+
+.form-group .password-input-wrap input {
+  padding-right: 48px;
+}
+
+.password-toggle-btn {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.password-toggle-btn:hover {
+  color: var(--accent-primary);
+  background: rgba(26, 109, 204, 0.08);
+}
+
+.password-toggle-btn:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
 }
 
 /* Submit Button */
