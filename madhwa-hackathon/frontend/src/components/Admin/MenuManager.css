@@ -584,27 +584,22 @@ box-shadow:0 20px 40px rgba(0,0,0,.08);
       flex: 1;
     }
 
+    /* Keep each item on one row: name left, toggle and remove right */
     .menu-item-row {
-      flex-direction: column;
-      align-items: stretch;
       gap: 10px;
-      padding: 12px;
+      padding: 10px 12px;
       border-radius: 12px;
     }
 
     .menu-item-name {
       font-size: 15px;
       font-weight: 600;
-      word-break: break-word;
+      overflow-wrap: anywhere;
     }
 
     .menu-item-controls {
-      width: 100%;
-      justify-content: space-between;
-      flex-wrap: wrap;
+      flex-shrink: 0;
       gap: 8px;
-      padding-top: 6px;
-      border-top: 1px dashed rgba(37, 99, 235, 0.2);
     }
   }
 

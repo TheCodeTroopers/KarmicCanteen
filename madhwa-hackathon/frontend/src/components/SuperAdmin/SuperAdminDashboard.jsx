@@ -24,7 +24,7 @@ import {
   where,
   onSnapshot
 } from 'firebase/firestore';
-import { db, auth } from '../../firebase/config';
+import { db } from '../../firebase/config';
 import adminApi from '../../utils/adminApi';
 import { DEPARTMENTS } from './mockEmployees';
 import EmployeeTable from './EmployeeTable';
@@ -63,6 +63,13 @@ const SuperAdminDashboard = () => {
     );
     return () => unsubscribe();
   }, []);
+
+  // On phones the menu is a sideways-scrolling row; keep the selected tab visible.
+  useEffect(() => {
+    document
+      .querySelector('.super-admin-nav-item.active')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [activeView]);
 
   const admins = useMemo(() => allUsers.filter((user) => user.role === 'admin'), [allUsers]);
   const totalEmployees = allUsers.filter((user) => ['employee', 'student'].includes(user.role)).length;
@@ -119,30 +126,6 @@ const SuperAdminDashboard = () => {
   const [employeeToEdit, setEmployeeToEdit] = useState(null);
   const [employeeToDelete, setEmployeeToDelete] = useState(null);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
-  // Add test notification state and handlers
-  const [isTestModalOpen, setIsTestModalOpen] = useState(false);
-  const [testTitle, setTestTitle] = useState('Karmic Canteen Test');
-  const [testBody, setTestBody] = useState('Testing Firebase push notifications');
-  const openTestModal = () => setIsTestModalOpen(true);
-  const closeTestModal = () => setIsTestModalOpen(false);
-
-  const handleSendTest = async () => {
-    if (actionLoading) return;
-    setActionLoading(true);
-    try {
-      const uid = auth.currentUser?.uid;
-      const payload = { targetUid: uid, title: testTitle, body: testBody };
-      const result = await adminApi.sendTestNotification(payload);
-      showNotice('success', `Sent: ${result.sentCount}, Failed: ${result.failedCount}, Cleaned: ${result.cleanedCount}`);
-      closeTestModal();
-    } catch (err) {
-      console.error('Test notification error:', err);
-      showNotice('error', err.message || 'Failed to send test notification');
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
   // User feedback notice
   const [notice, setNotice] = useState(null);
 
@@ -392,9 +375,7 @@ const SuperAdminDashboard = () => {
               <p>Manage employee and administrator access to Karmic Canteen.</p>
               <div className="super-admin-quick-actions">
                 <button className="btn btn-primary" onClick={() => setActiveView('employees')}><Users size={16} />Employee Management</button>
-                <button className="btn btn-primary" onClick={() => setActiveView('admins')}><Shield size={16} />Admin Management</button>
-                <button className="btn btn-primary" onClick={openTestModal}><AlertCircle size={16} />Test Push Notification</button>
-              </div>
+                <button className="btn btn-primary" onClick={() => setActiveView('admins')}><Shield size={16} />Admin Management</button>              </div>
             </div>
           </section>
         )}
@@ -575,25 +556,6 @@ const SuperAdminDashboard = () => {
       <EditEmployeeModal isOpen={!!employeeToEdit} employee={employeeToEdit} onClose={() => setEmployeeToEdit(null)} onSave={handleSaveEditEmployee} loading={actionLoading} existingEmployees={employees} />
       <DeleteEmployeeModal isOpen={!!employeeToDelete} employee={employeeToDelete} onClose={() => setEmployeeToDelete(null)} onConfirm={handleConfirmDelete} loading={actionLoading} />
 
-      {isTestModalOpen && (
-        <div className="test-modal-overlay" onClick={closeTestModal}>
-          <dialog className="test-modal" open onClick={e => e.stopPropagation()}>
-            <h2>Test Push Notification</h2>
-            <label className="modal-label">Title
-              <input type="text" value={testTitle} onChange={e => setTestTitle(e.target.value)} className="modal-input" />
-            </label>
-            <label className="modal-label">Message
-              <textarea value={testBody} onChange={e => setTestBody(e.target.value)} className="modal-textarea" />
-            </label>
-            <div className="modal-actions">
-              <button className="btn btn-secondary" onClick={closeTestModal} disabled={actionLoading}>Cancel</button>
-              <button className="btn btn-primary" onClick={handleSendTest} disabled={actionLoading}>
-                {actionLoading ? 'Sending...' : 'Send'}
-              </button>
-            </div>
-          </dialog>
-        </div>
-      )}
       {adminToRemove && (
   <div className="superadmin-modal-overlay" onClick={() => !actionLoading && setAdminToRemove(null)}>
     <div className="superadmin-modal-card" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
