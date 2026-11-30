@@ -1,6 +1,6 @@
 // src/components/Admin/AdminDashboard.jsx
 import React, { useState, useEffect } from 'react';
-import { Routes, Route, NavLink, Navigate } from 'react-router-dom';
+import { Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom';
 import { Settings, BarChart3, UtensilsCrossed, TrendingUp, Cpu, Megaphone, Settings2, Coffee, Users, Bell } from 'lucide-react';
 import notificationService from '../../utils/notificationService';
 import AnalyticsDashboard from './AnalyticsDashboard';
@@ -88,6 +88,14 @@ const AdminDashboard = () => {
       setTimeout(() => setPushAlert(''), 5000);
     }
   };
+
+  // On phones the tab row scrolls sideways; keep the selected tab visible.
+  const { pathname } = useLocation();
+  useEffect(() => {
+    document
+      .querySelector('.admin-tabs .tab.active')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [pathname]);
 
   return (
     <div className="admin-dashboard">
