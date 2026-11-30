@@ -8,7 +8,7 @@ import { getLocalDateString } from '../../utils/dateUtils';
 import { buildCancelledPayload, getSelectedMealLabels } from '../../utils/mealSelectionUtils';
 import { sendEmployeeEventNotification } from '../../utils/adminApi';
 import {
-  ShoppingBag, Calendar, Clock, CheckCircle2, XCircle,
+  CheckCircle2, XCircle,
   Coffee, Soup, Cookie, ChefHat, RefreshCw, Lock, AlertTriangle,
   Utensils, X, Pencil
 } from 'lucide-react';
@@ -97,6 +97,7 @@ const MyOrders = ({
   const [refreshing, setRefreshing] = useState(false);
   const [cancellingDate, setCancellingDate] = useState(null);
   const [activeTab, setActiveTab] = useState('upcoming'); // 'upcoming' | 'past' | 'all'
+  const [showAllOrders, setShowAllOrders] = useState(false);
   const [bannerMessage, setBannerMessage] = useState({ type: '', text: '' });
   const [offline, setOffline] = useState(false);
   const [showExtendedHistory, setShowExtendedHistory] = useState(false);
@@ -551,43 +552,55 @@ const MyOrders = ({
       ? pastOrders
       : allOrders;
 
+  // Keep the list short; the rest is one tap away
+  const ROWS_SHOWN = 3;
+  const shownOrders = showAllOrders ? displayedOrders : displayedOrders.slice(0, ROWS_SHOWN);
+  const hiddenCount = displayedOrders.length - shownOrders.length;
+
+  const TABS = [
+    { key: 'upcoming', label: 'Upcoming', count: upcomingOrders.length },
+    { key: 'past', label: 'Past', count: pastOrders.length },
+    { key: 'all', label: 'All', count: allOrders.length },
+  ];
+
   return (
     <div className="my-orders-section">
-      <div className="my-orders-card">
-        <div className="my-orders-header">
-          <div className="my-orders-title-group">
-            <div className="my-orders-icon-wrap">
-              <ShoppingBag size={22} style={{ color: 'var(--accent-primary)' }} />
-            </div>
-            <div>
-              <h2 className="my-orders-title">My Orders</h2>
-              <p className="my-orders-subtitle">
-                Track your meal orders and manage cancellations before cutoff ({formatDeadlineTime()})
-              </p>
-            </div>
+      <div className="my-orders-card is-slim">
+        <div className="slim-orders-header">
+          <h2 className="slim-orders-title">My Orders</h2>
+          <div className="slim-orders-tabs" role="tablist" aria-label="Order filter">
+            {TABS.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.key}
+                className={`slim-tab ${activeTab === tab.key ? 'active' : ''}`}
+                onClick={() => {
+                  setActiveTab(tab.key);
+                  setShowAllOrders(false);
+                }}
+              >
+                {tab.label}
+                <span className="slim-tab-count">{tab.count}</span>
+              </button>
+            ))}
           </div>
-
-          <div className="my-orders-header-actions">
-            <button
-              type="button"
-              className={`refresh-orders-btn ${refreshing ? 'spinning' : ''}`}
-              onClick={() => fetchOrders(true)}
-              title="Refresh my orders"
-              disabled={refreshing || loading}
-            >
-              <RefreshCw size={15} />
-              <span>Refresh</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            className={`slim-refresh-btn ${refreshing ? 'spinning' : ''}`}
+            onClick={() => fetchOrders(true)}
+            title="Refresh"
+            aria-label="Refresh my orders"
+            disabled={refreshing || loading}
+          >
+            <RefreshCw size={15} />
+          </button>
         </div>
 
         {bannerMessage.text && (
           <div className={`my-orders-message ${bannerMessage.type}`}>
-            {bannerMessage.type === 'success' ? (
-              <CheckCircle2 size={16} />
-            ) : (
-              <AlertTriangle size={16} />
-            )}
+            {bannerMessage.type === 'success' ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
             <span>{bannerMessage.text}</span>
           </div>
         )}
@@ -599,250 +612,116 @@ const MyOrders = ({
           </div>
         )}
 
-        {/* Tab Controls */}
-        <div className="my-orders-tabs">
-          <button
-            type="button"
-            className={`tab-btn ${activeTab === 'upcoming' ? 'active' : ''}`}
-            onClick={() => setActiveTab('upcoming')}
-          >
-            <Calendar size={14} />
-            <span>Upcoming Orders</span>
-            <span className="tab-count">{upcomingOrders.length}</span>
-          </button>
-          <button
-            type="button"
-            className={`tab-btn ${activeTab === 'past' ? 'active' : ''}`}
-            onClick={() => setActiveTab('past')}
-          >
-            <Clock size={14} />
-            <span>Past Orders</span>
-            <span className="tab-count">{pastOrders.length}</span>
-          </button>
-          <button
-            type="button"
-            className={`tab-btn ${activeTab === 'all' ? 'active' : ''}`}
-            onClick={() => setActiveTab('all')}
-          >
-            <Utensils size={14} />
-            <span>All</span>
-            <span className="tab-count">{allOrders.length}</span>
-          </button>
-        </div>
-
-        {/* Orders Content */}
         {loading ? (
-          <div className="my-orders-loading">
-            <div className="orders-spinner"></div>
-            <p>Loading your orders...</p>
-          </div>
+          <p className="slim-orders-empty">Loading your orders…</p>
         ) : displayedOrders.length === 0 ? (
-          <div className="my-orders-empty">
-            <div className="empty-icon-wrap">
-              <ShoppingBag size={38} style={{ color: 'var(--text-tertiary)' }} />
-            </div>
-            <h3>
-              {activeTab === 'upcoming'
-                ? 'No upcoming meal orders'
-                : activeTab === 'past'
-                  ? 'No past orders recorded'
-                  : 'No orders submitted yet'}
-            </h3>
-            <p>
-              {activeTab === 'upcoming'
-                ? 'Select your meal preferences above and save them to pre-order for upcoming days. Cancelled orders appear in the All tab.'
-                : activeTab === 'past'
-                  ? 'Your previous meal selections will show up here.'
-                  : 'Your meal orders (including cancelled ones) will appear here.'}
-            </p>
-          </div>
+          <p className="slim-orders-empty">
+            {activeTab === 'upcoming'
+              ? 'No upcoming orders. Tap a date in the calendar to book.'
+              : activeTab === 'past'
+                ? 'No past orders in the last few weeks.'
+                : 'No orders yet.'}
+          </p>
         ) : (
-          <div className="my-orders-grid">
-            {displayedOrders.map((order) => {
+          <ul className="slim-orders-list">
+            {shownOrders.map((order) => {
               const { eligible, reason } = checkEligibility(order);
               const relativeBadge = getRelativeBadge(order.date);
               const isCancelled = order.status === 'Cancelled' || order.status === 'cancelled';
               const isEmpty = order.status === 'empty';
               const isPastCompleted = !isCancelled && !isEmpty && order.date < todayStr;
               const isCancelling = cancellingDate === order.date;
+              const mealLabels = MEAL_KEYS
+                .filter((key) => (order.meals?.[key] || []).length > 0)
+                .map((key) => MEAL_LABELS[key]);
+
+              let status = { label: 'Booked', className: 'is-booked' };
+              if (isCancelled) status = { label: 'Cancelled', className: 'is-cancelled' };
+              else if (isEmpty) status = { label: 'No meals', className: 'is-muted' };
+              else if (isPastCompleted) status = { label: 'Done', className: 'is-muted' };
+              else if (!eligible) status = { label: 'Locked', className: 'is-locked' };
 
               return (
-                <div
-                  key={order.date}
-                  className={`order-card ${isCancelled ? 'cancelled' : ''} ${isEmpty ? 'empty-order' : ''}`}
-                >
-                  <div className="order-card-header">
-                    <div className="order-date-area">
-                      <div className="order-date-row">
-                        <span className="order-date-text">{formatDate(order.date)}</span>
-                        <span className={`relative-badge ${relativeBadge.className}`}>
-                          {relativeBadge.label}
-                        </span>
-                      </div>
-                      {order.timestamp && (
-                        <span className="order-timestamp">
-                          Ordered on {new Date(order.timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} at{' '}
-                          {new Date(order.timestamp).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="order-header-right">
-                      {isCancelled ? (
-                        <div className="cancelled-badge-group">
-                          <span className="order-status-badge badge-cancelled">
-                            <XCircle size={13} />
-                            Cancelled
-                          </span>
-                          <button
-                            type="button"
-                            className="remove-cancelled-order-btn"
-                            onClick={() => setOrderToRemove(order)}
-                            title="Remove from My Orders"
-                            aria-label="Remove from My Orders"
-                          >
-                            <X size={14} />
-                          </button>
-                        </div>
-                      ) : isEmpty ? (
-                        <span className="order-status-badge badge-empty">
-                          <AlertTriangle size={13} />
-                          No meals selected
-                        </span>
-                      ) : isPastCompleted ? (
-                        <span className="order-status-badge badge-completed">
-                          <CheckCircle2 size={13} />
-                          Completed
-                        </span>
-                      ) : (
-                        <span className="order-status-badge badge-confirmed">
-                          <CheckCircle2 size={13} />
-                          Confirmed
-                        </span>
-                      )}
-
-                      {/* Actions: Edit & Cancel (Disabled for cancelled and expired orders) */}
-                      {eligible && (
-                        <div className="order-actions-row">
-                          <button
-                            type="button"
-                            className="edit-order-btn"
-                            onClick={() => handleStartEditOrder(order)}
-                            title="Edit meal items in this order"
-                          >
-                            <Pencil size={13} />
-                            <span>Edit Order</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            className="one-click-cancel-btn"
-                            onClick={() => setOrderToCancel(order)}
-                            disabled={isCancelling}
-                            title="Cancel this order"
-                          >
-                            <XCircle size={14} />
-                            <span>{isCancelling ? 'Cancelling...' : 'Cancel Order'}</span>
-                          </button>
-                        </div>
-                      )}
-
-                      {!eligible && !isCancelled && !isEmpty && !isPastCompleted && (
-                        <span className="deadline-passed-indicator" title={reason}>
-                          <Lock size={12} />
-                          Deadline Passed
-                        </span>
-                      )}
-                    </div>
+                <li key={order.date} className={`slim-order-row ${isCancelled ? 'is-cancelled' : ''}`}>
+                  <div className="slim-order-date">
+                    <strong>{formatDate(order.date).replace(/, \d{4}$/, '')}</strong>
+                    {(relativeBadge.label === 'Today' || relativeBadge.label === 'Tomorrow') && (
+                      <span className={`relative-badge ${relativeBadge.className}`}>{relativeBadge.label}</span>
+                    )}
                   </div>
-
-                  {/* Meal Details Body */}
-                  <div className="order-card-body">
-                    <div className="order-meals-list">
-                      {isEmpty ? (
-                        <div className="order-no-meals-msg">
-                          <AlertTriangle size={14} style={{ color: 'var(--warning-color, #f59e0b)', marginRight: '6px', flexShrink: 0 }} />
-                          <span>No meal items were selected for this day.</span>
-                        </div>
-                      ) : (
-                        ['breakfast', 'lunch', 'snacks', 'dinner'].map((mealKey) => {
-                          const items = order.meals?.[mealKey] || [];
-                          if (items.length === 0) return null;
-                          const MealIcon = MEAL_ICONS[mealKey] || Utensils;
-
-                          return (
-                            <div key={mealKey} className="order-meal-row">
-                              <div className="order-meal-type">
-                                <MealIcon size={14} className="order-meal-icon" />
-                                <span>{MEAL_LABELS[mealKey]}</span>
-                              </div>
-                              <div className="order-item-chips">
-                                {items.map((item, idx) => (
-                                  <span
-                                    key={idx}
-                                    className={`order-chip ${isCancelled ? 'chip-cancelled' : ''}`}
-                                  >
-                                    {item}
-                                  </span>
-                                ))}
-                              </div>
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Card Footer */}
-                  <div className="order-card-footer">
-                    <span className="order-count-text">
-                      <Utensils size={13} style={{ marginRight: '5px', verticalAlign: 'middle' }} />
-                      {isEmpty
-                        ? 'No meals selected'
-                        : `${order.totalItemsCount} ${order.totalItemsCount === 1 ? 'meal requested' : 'meals requested'}${isCancelled ? ' (Cancelled)' : ''}`}
-                    </span>
-
+                  <span className="slim-order-meals">
+                    {mealLabels.length > 0 ? mealLabels.join(', ') : '—'}
+                  </span>
+                  <span
+                    className={`slim-order-status ${status.className}`}
+                    title={!eligible && !isCancelled && !isPastCompleted ? reason : undefined}
+                  >
+                    {status.className === 'is-locked' && <Lock size={11} />}
+                    {status.label}
+                  </span>
+                  <div className="slim-order-actions">
                     {eligible && (
-                      <span className="cancel-deadline-tip">
-                        <Clock size={12} />
-                        Cancellable until {formatDeadlineTime()} {formatCancelCutoffDay(order.date)}
-                      </span>
+                      <>
+                        <button
+                          type="button"
+                          className="slim-icon-btn"
+                          onClick={() => handleStartEditOrder(order)}
+                          title={`Edit — open until ${formatDeadlineTime()} ${formatCancelCutoffDay(order.date)}`}
+                          aria-label={`Edit order for ${formatDate(order.date)}`}
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="slim-icon-btn is-danger"
+                          onClick={() => setOrderToCancel(order)}
+                          disabled={isCancelling}
+                          title={`Cancel — open until ${formatDeadlineTime()} ${formatCancelCutoffDay(order.date)}`}
+                          aria-label={`Cancel order for ${formatDate(order.date)}`}
+                        >
+                          <XCircle size={15} />
+                        </button>
+                      </>
                     )}
-
-                    {order.updatedAt && !isCancelled && (
-                      <span className="order-updated-at-tip">
-                        <Clock size={11} />
-                        Edited at {new Date(order.updatedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
-                      </span>
-                    )}
-
-                    {isCancelled && (order.cancellationTime || order.cancelledAt) && (
-                      <span className="cancelled-at-text">
-                        Cancelled {order.cancellationDate ? `on ${order.cancellationDate}` : ''} at{' '}
-                        {order.cancellationTime || new Date(order.cancelledAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
-                      </span>
+                    {isCancelled && (
+                      <button
+                        type="button"
+                        className="slim-icon-btn"
+                        onClick={() => setOrderToRemove(order)}
+                        title="Remove from My Orders"
+                        aria-label="Remove from My Orders"
+                      >
+                        <X size={14} />
+                      </button>
                     )}
                   </div>
-                </div>
+                </li>
               );
             })}
-          </div>
+          </ul>
         )}
 
-        {/* Show More Past Orders option if in Past tab and not extended */}
-        {activeTab === 'past' && !showExtendedHistory && pastOrders.length > 0 && (
-          <div className="load-more-orders-wrap">
-            <button
-              type="button"
-              className="load-more-btn"
-              onClick={() => {
-                setShowExtendedHistory(true);
-                fetchOrders(false, true);
-              }}
-            >
-              Load Earlier History (past 30 days)
-            </button>
-          </div>
+        {(hiddenCount > 0 || showAllOrders) && displayedOrders.length > ROWS_SHOWN && (
+          <button
+            type="button"
+            className="slim-show-more"
+            onClick={() => setShowAllOrders((prev) => !prev)}
+          >
+            {showAllOrders ? 'Show less' : `Show all (${displayedOrders.length})`}
+          </button>
+        )}
+
+        {activeTab === 'past' && showAllOrders && !showExtendedHistory && pastOrders.length > 0 && (
+          <button
+            type="button"
+            className="slim-show-more"
+            onClick={() => {
+              setShowExtendedHistory(true);
+              fetchOrders(false, true);
+            }}
+          >
+            Load older orders (last 30 days)
+          </button>
         )}
       </div>
 
