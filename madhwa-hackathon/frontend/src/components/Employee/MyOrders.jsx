@@ -12,6 +12,7 @@ import {
   Coffee, Soup, Cookie, ChefHat, RefreshCw, Lock, AlertTriangle,
   Utensils, X, Pencil
 } from 'lucide-react';
+import { MAX_RANGE_DAYS } from '../../utils/bulkBooking';
 import './MyOrders.css';
 
 const MEAL_ICONS = {
@@ -154,8 +155,9 @@ const MyOrders = ({
       // Today
       datesToScan.push(getLocalDateString(today));
 
-      // Scan upcoming days (next 14 days)
-      for (let i = 1; i <= 14; i++) {
+      // Scan upcoming days as far ahead as a date-range booking can reach,
+      // so every booked day shows up here
+      for (let i = 1; i <= MAX_RANGE_DAYS; i++) {
         const d = new Date(today);
         d.setDate(today.getDate() + i);
         datesToScan.push(getLocalDateString(d));
