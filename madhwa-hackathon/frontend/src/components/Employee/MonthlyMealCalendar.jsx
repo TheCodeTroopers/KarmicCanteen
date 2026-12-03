@@ -9,8 +9,10 @@ import { db } from '../../firebase/config';
 import { useAuth } from '../../context/AuthContext';
 import { getDocWithCache, docCacheKey } from '../../utils/indexedDbCache';
 import { getLocalDateString, isSundayDate, resolveDefaultMenuForDate } from '../../utils/dateUtils';
-import { ChevronLeft, ChevronRight, AlertTriangle, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, AlertTriangle, RefreshCw, CalendarRange } from 'lucide-react';
+import { isBookingClosed } from '../../utils/bulkBooking';
 import MonthlyDateDetailPanel from './MonthlyDateDetailPanel';
+import BulkBookingPanel from './BulkBookingPanel';
 import './MonthlyMealCalendar.css';
 
 const MONTH_NAMES = [
@@ -28,29 +30,6 @@ const WEEKDAY_HEADERS = [
   { short: 'Sat', letter: 'Sa', name: 'Saturday', isWeekend: true }
 ];
 
-
-/**
- * Helper to determine if a date's booking deadline has passed.
- */
-const isBookingDeadlinePassed = (dateStr, deadlineHour = 21, deadlineMinute = 0) => {
-  const today = new Date();
-  const todayStr = getLocalDateString(today);
-
-  if (dateStr < todayStr) return true;
-  if (dateStr === todayStr) return true;
-
-  const tomorrow = new Date(today);
-  tomorrow.setDate(today.getDate() + 1);
-  const tomorrowStr = getLocalDateString(tomorrow);
-
-  if (dateStr === tomorrowStr) {
-    const currentMinutes = today.getHours() * 60 + today.getMinutes();
-    const deadlineMinutes = deadlineHour * 60 + deadlineMinute;
-    return currentMinutes >= deadlineMinutes;
-  }
-
-  return false;
-};
 
 /**
  * MonthlyMealCalendar - compact one-month calendar for employees.
@@ -109,6 +88,7 @@ const MonthlyMealCalendar = ({
   const [error, setError] = useState(null);
   const [offline, setOffline] = useState(false);
   const [isDetailPanelOpen, setIsDetailPanelOpen] = useState(false);
+  const [isBulkOpen, setIsBulkOpen] = useState(false);
   // State for default menu document (supports weekday-specific + legacy generic fallback)
   const [defaultMenu, setDefaultMenu] = useState(null);
 
@@ -490,7 +470,7 @@ const MonthlyMealCalendar = ({
             // Past dates are greyed out with no indicators
             const hasMenu = !isPast && !isSunday && Boolean(menusMap[dateStr] || resolveDefaultMenuForDate(defaultMenu, dateStr));
             const hasBooking = !isPast && Boolean(bookingsMap[dateStr] && bookingsMap[dateStr].count > 0 && bookingsMap[dateStr].status !== 'cancelled');
-            const isDeadlinePassed = !isPast && !isSunday && isBookingDeadlinePassed(dateStr, deadlineHour, deadlineMinute);
+            const isDeadlinePassed = !isPast && !isSunday && isBookingClosed(dateStr, deadlineHour, deadlineMinute);
 
             return (
               <button
@@ -521,6 +501,14 @@ const MonthlyMealCalendar = ({
           <span><span className="legend-dot dot-deadline-legend" /> Closed</span>
           <span className="compact-legend-hint">Tap a date to book</span>
         </div>
+
+        <button
+          type="button"
+          className="bulk-open-btn"
+          onClick={() => setIsBulkOpen(true)}
+        >
+          <CalendarRange size={16} /> Book a date range
+        </button>
       </div>
 
       {/* Date Details & Meal Booking Panel (Right-side drawer on desktop, bottom sheet on mobile) */}
@@ -536,6 +524,19 @@ const MonthlyMealCalendar = ({
           loadEmployeeBookings();
           // Let the dashboard refresh My Orders too
           if (onBookingChanged) onBookingChanged(dateStr);
+        }}
+      />
+
+      {/* Book the same meals for a whole date range */}
+      <BulkBookingPanel
+        isOpen={isBulkOpen}
+        onClose={() => setIsBulkOpen(false)}
+        resolveMenu={(dateStr) => resolveMenuForDate(dateStr).menu}
+        deadlineHour={deadlineHour}
+        deadlineMinute={deadlineMinute}
+        onBooked={() => {
+          loadEmployeeBookings();
+          if (onBookingChanged) onBookingChanged();
         }}
       />
     </div>

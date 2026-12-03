@@ -1,0 +1,320 @@
+// src/components/Employee/BulkBookingPanel.jsx
+// Book the same meals for every day in a custom date range (e.g. 1 Dec to
+// 26 Jan). Sundays are skipped as the weekly holiday, dates whose booking has
+// closed are skipped, and days already booked are kept unless the employee
+// chooses to change them. Each day is saved as its own booking.
+import React, { useState, useEffect, useMemo } from 'react';
+import { doc, setDoc } from 'firebase/firestore';
+import { db } from '../../firebase/config';
+import { useAuth } from '../../context/AuthContext';
+import { cacheDocument, docCacheKey, getDocWithCache } from '../../utils/indexedDbCache';
+import { parseLocalDate } from '../../utils/dateUtils';
+import { buildBookingPayload, createEmptyMealChoices } from '../../utils/mealSelectionUtils';
+import {
+  MAX_RANGE_DAYS,
+  addDays,
+  getFirstBookableDate,
+  isBookingClosed,
+  listDatesInRange,
+  planBulkBooking,
+} from '../../utils/bulkBooking';
+import { X, Coffee, Soup, Cookie, ChefHat, Check, CheckCircle2, AlertTriangle, CalendarRange } from 'lucide-react';
+import './MonthlyDateDetailPanel.css';
+import './BulkBookingPanel.css';
+
+const MEALS = [
+  { key: 'breakfast', label: 'Breakfast', icon: Coffee },
+  { key: 'lunch', label: 'Lunch', icon: Soup },
+  { key: 'snacks', label: 'Snacks', icon: Cookie },
+  { key: 'dinner', label: 'Dinner', icon: ChefHat },
+];
+
+const formatDay = (dateStr) =>
+  parseLocalDate(dateStr).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// Up to three dates, then "and N more"
+const listDays = (dates) => {
+  const shown = dates.slice(0, 3).map(formatDay).join(', ');
+  return dates.length > 3 ? `${shown} and ${dates.length - 3} more` : shown;
+};
+
+const BulkBookingPanel = ({
+  isOpen,
+  onClose,
+  resolveMenu,
+  deadlineHour = 21,
+  deadlineMinute = 0,
+  onBooked,
+}) => {
+  const { currentUser } = useAuth();
+  const firstBookable = getFirstBookableDate(deadlineHour, deadlineMinute);
+
+  const [from, setFrom] = useState(firstBookable);
+  const [to, setTo] = useState('');
+  const [meals, setMeals] = useState(createEmptyMealChoices);
+  const [replaceExisting, setReplaceExisting] = useState(false);
+  const [existing, setExisting] = useState({});
+  const [checking, setChecking] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [result, setResult] = useState(null); // { type, text }
+  // Bumped after a save so the range is checked again
+  const [reloadKey, setReloadKey] = useState(0);
+
+  // Fresh form each time it opens
+  useEffect(() => {
+    if (!isOpen) return;
+    setFrom(getFirstBookableDate(deadlineHour, deadlineMinute));
+    setTo('');
+    setMeals(createEmptyMealChoices());
+    setReplaceExisting(false);
+    setResult(null);
+  }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Close on Escape
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape' && !saving) onClose?.(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose, saving]);
+
+  const dates = useMemo(() => listDatesInRange(from, to), [from, to]);
+  const rangeTooLong = dates === null;
+  const rangeReversed = Boolean(from && to && from > to);
+
+  // Read the employee's saved bookings for the range
+  useEffect(() => {
+    if (!isOpen || !currentUser?.uid || !dates || dates.length === 0) {
+      setExisting({});
+      return undefined;
+    }
+    let cancelled = false;
+    setChecking(true);
+    Promise.all(
+      dates.map(async (date) => {
+        try {
+          const { data, exists } = await getDocWithCache(
+            doc(db, 'mealSelections', date, 'users', currentUser.uid),
+            docCacheKey('mealSelections', date, 'users', currentUser.uid)
+          );
+          return [date, exists ? data : undefined];
+        } catch {
+          return [date, undefined];
+        }
+      })
+    ).then((entries) => {
+      if (cancelled) return;
+      setExisting(Object.fromEntries(entries));
+      setChecking(false);
+    });
+    return () => { cancelled = true; };
+  }, [isOpen, currentUser?.uid, dates, reloadKey]);
+
+  const anyMealChosen = Object.values(meals).some(Boolean);
+
+  const plan = useMemo(() => {
+    if (!dates || dates.length === 0 || !anyMealChosen) return null;
+    return planBulkBooking({
+      dates,
+      meals,
+      resolveMenu,
+      isClosed: (date) => isBookingClosed(date, deadlineHour, deadlineMinute),
+      existing,
+      replaceExisting,
+    });
+  }, [dates, meals, anyMealChosen, resolveMenu, deadlineHour, deadlineMinute, existing, replaceExisting]);
+
+  const toggleMeal = (key) => {
+    setResult(null);
+    setMeals((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleBook = async () => {
+    if (!currentUser || !plan || plan.toBook.length === 0) return;
+    setSaving(true);
+    setResult(null);
+
+    const outcomes = await Promise.allSettled(
+      plan.toBook.map(async ({ date, meals: dayMeals, isModified }) => {
+        const payload = buildBookingPayload({
+          uid: currentUser.uid,
+          email: currentUser.email || '',
+          dateStr: date,
+          meals: dayMeals,
+          isModified,
+        });
+        await setDoc(doc(db, 'mealSelections', date, 'users', currentUser.uid), payload);
+        await cacheDocument(docCacheKey('mealSelections', date, 'users', currentUser.uid), payload);
+        return date;
+      })
+    );
+
+    const failed = plan.toBook
+      .filter((_, i) => outcomes[i].status === 'rejected')
+      .map((item) => item.date);
+    const bookedCount = plan.toBook.length - failed.length;
+
+    if (failed.length === 0) {
+      setResult({ type: 'success', text: `Booked ${plural(bookedCount, 'day')}.` });
+    } else if (bookedCount > 0) {
+      setResult({
+        type: 'error',
+        text: `Booked ${plural(bookedCount, 'day')}. Could not book ${listDays(failed)} — please try those again.`,
+      });
+    } else {
+      setResult({ type: 'error', text: 'Could not book these days. Please check your connection and try again.' });
+    }
+
+    setSaving(false);
+    setReloadKey((k) => k + 1);
+    if (bookedCount > 0) onBooked?.();
+  };
+
+  if (!isOpen) return null;
+
+  const missingLabel = (keys) =>
+    keys.map((k) => MEALS.find((m) => m.key === k).label.toLowerCase()).join(' or ');
+
+  // Plain-language notes about the days that will be skipped
+  const notes = [];
+  if (plan) {
+    if (plan.sundays.length) notes.push(`${plural(plan.sundays.length, 'Sunday')} skipped (holiday)`);
+    if (plan.closed.length) notes.push(`${plural(plan.closed.length, 'day')} skipped — booking closed (${listDays(plan.closed)})`);
+    if (plan.alreadyBooked.length) notes.push(`${plural(plan.alreadyBooked.length, 'day')} already booked, left as they are`);
+    const changing = plan.toBook.filter((item) => item.isModified).length;
+    if (changing) notes.push(`${plural(changing, 'day')} already booked will be changed to these meals`);
+    if (plan.noMenu.length) notes.push(`${plural(plan.noMenu.length, 'day')} skipped — no menu set (${listDays(plan.noMenu)})`);
+    if (plan.partial.length) {
+      const sample = plan.toBook.find((item) => item.missing.length > 0);
+      notes.push(`On ${plural(plan.partial.length, 'day')}, no ${missingLabel(sample.missing)} is served, so only the other meals are booked`);
+    }
+  }
+
+  const bookCount = plan ? plan.toBook.length : 0;
+  let hint = '';
+  if (!to) hint = 'Pick the last day you want meals.';
+  else if (rangeReversed) hint = 'The end date is before the start date.';
+  else if (rangeTooLong) hint = `Pick a range of up to ${MAX_RANGE_DAYS} days.`;
+  else if (!anyMealChosen) hint = 'Choose at least one meal.';
+
+  return (
+    <div className="booking-pop-overlay" onClick={() => !saving && onClose?.()} role="dialog" aria-modal="true" aria-label="Book a date range">
+      <div className="booking-pop bulk-pop" onClick={(e) => e.stopPropagation()}>
+        <div className="booking-pop-header">
+          <div className="booking-pop-heading">
+            <h2><CalendarRange size={18} /> Book a date range</h2>
+          </div>
+          <button type="button" className="booking-pop-close" onClick={onClose} disabled={saving} aria-label="Close">
+            <X size={18} />
+          </button>
+        </div>
+        <p className="booking-pop-deadline">Book the same meals for every day. Sundays are holidays and are skipped.</p>
+
+        <div className="bulk-range">
+          <label className="bulk-field">
+            <span>From</span>
+            <input
+              type="date"
+              value={from}
+              min={firstBookable}
+              onChange={(e) => { setResult(null); setFrom(e.target.value); }}
+              disabled={saving}
+            />
+          </label>
+          <label className="bulk-field">
+            <span>To</span>
+            <input
+              type="date"
+              value={to}
+              min={from || firstBookable}
+              max={from ? addDays(from, MAX_RANGE_DAYS - 1) : undefined}
+              onChange={(e) => { setResult(null); setTo(e.target.value); }}
+              disabled={saving}
+            />
+          </label>
+        </div>
+
+        <p className="bulk-section-label">Meals</p>
+        <ul className="booking-pop-meals bulk-meals">
+          {MEALS.map((meal) => (
+            <li key={meal.key}>
+              <button
+                type="button"
+                className={`booking-pop-meal ${meals[meal.key] ? 'is-chosen' : ''}`}
+                onClick={() => toggleMeal(meal.key)}
+                disabled={saving}
+                aria-pressed={meals[meal.key]}
+              >
+                <meal.icon size={18} className="booking-pop-meal-icon" />
+                <span className="booking-pop-meal-text"><strong>{meal.label}</strong></span>
+                <span className="booking-pop-check" aria-hidden="true">
+                  {meals[meal.key] && <Check size={14} strokeWidth={3} />}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        <label className="bulk-replace">
+          <input
+            type="checkbox"
+            checked={replaceExisting}
+            onChange={(e) => { setResult(null); setReplaceExisting(e.target.checked); }}
+            disabled={saving}
+          />
+          <span>Also change days I've already booked</span>
+        </label>
+
+        {result && (
+          <div className={`booking-pop-message ${result.type}`} role="status">
+            {result.type === 'success' ? <CheckCircle2 size={14} /> : <AlertTriangle size={14} />}
+            <span>{result.text}</span>
+          </div>
+        )}
+
+        {hint ? (
+          <p className="bulk-hint">{hint}</p>
+        ) : checking ? (
+          <p className="bulk-hint">Checking your bookings…</p>
+        ) : plan && (
+          <div className="bulk-summary">
+            <p className="bulk-summary-main">
+              {bookCount > 0
+                ? <>{plural(bookCount, 'day')} will be booked</>
+                : 'No days to book in this range'}
+            </p>
+            {notes.length > 0 && (
+              <ul className="bulk-summary-notes">
+                {notes.map((n) => <li key={n}>{n}</li>)}
+              </ul>
+            )}
+          </div>
+        )}
+
+        <div className="booking-pop-footer">
+          <div className="booking-pop-actions">
+            <button type="button" className="booking-pop-btn is-ghost" onClick={onClose} disabled={saving}>
+              {result?.type === 'success' ? 'Done' : 'Close'}
+            </button>
+            <button
+              type="button"
+              className="booking-pop-btn is-primary"
+              onClick={handleBook}
+              disabled={saving || checking || Boolean(hint) || bookCount === 0}
+            >
+              {saving
+                ? 'Booking…'
+                : !checking && !hint && bookCount > 0
+                  ? `Book ${plural(bookCount, 'day')}`
+                  : 'Book'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default BulkBookingPanel;

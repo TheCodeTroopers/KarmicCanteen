@@ -1,0 +1,130 @@
+/* Book a date range (reuses the booking-pop card styles) */
+
+.bulk-pop .booking-pop-heading h2 svg {
+  color: var(--accent-primary, #1a6dcc);
+}
+
+.bulk-range {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.bulk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary, #64748b);
+}
+
+.bulk-field input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-primary, #0f172a);
+  background: #ffffff;
+}
+
+.bulk-field input:focus {
+  outline: 2px solid rgba(26, 109, 204, 0.25);
+  border-color: var(--accent-primary, #1a6dcc);
+}
+
+.bulk-section-label {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary, #64748b);
+}
+
+/* Meal rows are name-only here, so put them two per row */
+.bulk-meals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.bulk-replace {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 10px;
+  font-size: 13px;
+  color: var(--text-primary, #0f172a);
+  cursor: pointer;
+}
+
+.bulk-replace input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent-primary, #1a6dcc);
+}
+
+.bulk-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary, #64748b);
+}
+
+.bulk-summary {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.bulk-summary-main {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary, #0f172a);
+}
+
+.bulk-summary-notes {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary, #64748b);
+}
+
+/* Button under the calendar that opens the form */
+.bulk-open-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  margin-top: 10px;
+  border: 1px solid var(--accent-primary, #1a6dcc);
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--accent-primary, #1a6dcc);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.bulk-open-btn:hover {
+  background: rgba(26, 109, 204, 0.06);
+}
+
+@media (max-width: 360px) {
+  .bulk-range,
+  .bulk-meals {
+    grid-template-columns: 1fr;
+  }
+}
