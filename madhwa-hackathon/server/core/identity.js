@@ -15,6 +15,7 @@ class AppError extends Error {
 const permissions = {
   session: ['employee', 'admin', 'super_admin'],
   accounts: ['super_admin'],
+  ownBookings: ['employee'],
   manageMenus: ['admin'],
   adminNotifications: ['admin', 'super_admin'],
   employeeNotifications: ['employee']

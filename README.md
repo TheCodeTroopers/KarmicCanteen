@@ -25,8 +25,9 @@ Development continues on `backend/overhaul`. Vercel remains the production host.
 | 2. Identity and access | Shared Firebase token verification, role checks, revoked and disabled account handling, and the `/api/v1/auth/me` and `/api/v1/auth/session` endpoints |
 | 3. User management | Super admin directory, versioned account operations, transactional profile and audit writes, and recovery tests |
 | 4. Menus and settings | Standalone API for daily and weekday menus and deadline settings. Calendar, editor and reports now use the same default document priority. |
+| 5. Employee bookings | Standalone employee reads, creation, edits, cancellation, bulk preview and execution. Transactions recheck deadlines and availability. Version checks protect against stale edits. |
 
-**Next milestone** — Phase 5 covers single-day bookings, cancellation and bulk bookings on the standalone server. Reuse the menu and deadline logic in [menus.ts](madhwa-hackathon/server/src/modules/menus.ts). Compare with [booking helpers](madhwa-hackathon/frontend/src/utils/bulkBooking.js) and [Firestore rules](madhwa-hackathon/firestore.rules). Verify the previous-day cutoff in India, Sunday closure, ownership, conflicts, cancellations and the 92-day limit. Keep the existing React booking flow available until API integration is verified.
+**Next milestone** — Phase 6 covers reports and analytics. Reuse [booking selection normalization](madhwa-hackathon/server/src/modules/bookings/policy.ts) for cancelled bookings and legacy arrays. Compare dashboard counts, employee participation and daily reports with the same React data. Keep PDF, CSV and Excel rendering in React.
 
 ### Resuming development
 
@@ -34,7 +35,7 @@ Development continues on `backend/overhaul`. Vercel remains the production host.
 2. Follow the [setup guide](madhwa-hackathon/README.md). Run `npm ci` on a fresh checkout and `npm test` in `madhwa-hackathon/server`. Tests use simulated Firebase services.
 3. Use an isolated staging project for account mutations. Verify the Firebase project, server credentials and password setup email key before switching traffic.
 
-The Phase 4 checkpoint passed 28 server tests, frontend lint and the production build. Live checks used read-only directory, menu and settings requests. Write operations and recovery scenarios have only been tested against simulated services. The updated browser calendar still needs a staging smoke test. Node may print a `punycode` deprecation warning from a transitive Firebase dependency.
+The [booking API guide](madhwa-hackathon/README.md#standalone-employee-booking-api) covers the new contracts and isolated transaction test. Live checks used read-only directory, menu and settings requests. Verify booking and account writes on staging before switching callers. The updated browser calendar still needs a staging smoke test. Node may print a `punycode` deprecation warning from a transitive Firebase dependency.
 
 Firestore still serves the browser directly for bookings, menus and reports. Keep the existing access rules in place until the corresponding API and browser migrations are verified. LDAP and database replacement remain deferred.
 

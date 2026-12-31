@@ -1,12 +1,12 @@
 import type { Express, Request, RequestHandler } from 'express';
-import type { Firestore } from 'firebase-admin/firestore';
+import type { Firestore, Transaction } from 'firebase-admin/firestore';
 import { AppError } from '../../core/identity';
 import type { Permission } from '../middleware/authentication';
 
-const meals = ['breakfast', 'lunch', 'snacks', 'dinner'] as const;
+export const meals = ['breakfast', 'lunch', 'snacks', 'dinner'] as const;
 const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const defaults = ['menus/default', 'defaultMenu/config', 'dailyStaples/config'];
-type Menu = Record<typeof meals[number], { name: string; available: boolean }[]>;
+export type Menu = Record<typeof meals[number], { name: string; available: boolean }[]>;
 type Template = Menu & { weekdays: Record<string, Menu> };
 
 function invalid(message: string): never {
@@ -20,7 +20,15 @@ export function dateKey(value: unknown): string {
   return value;
 }
 
-function weekday(date: string) {
+export function dateRange(start: unknown, end: unknown) {
+  const from = Date.parse(dateKey(start));
+  const count = (Date.parse(dateKey(end)) - from) / 86400000 + 1;
+  if (count < 1 || count > 92) invalid('Select 1 to 92 days.');
+  return Array.from({ length: count }, (_, i) =>
+    new Date(from + i * 86400000).toISOString().slice(0, 10));
+}
+
+export function weekday(date: string) {
   return weekdays[new Date(date).getUTCDay()];
 }
 
@@ -61,9 +69,10 @@ function template(input: unknown, writing = false): Template {
   return { ...menu(input, writing), weekdays: configured };
 }
 
-export async function readDefaults(db: Firestore): Promise<Template | null> {
+export async function readDefaults(db: Firestore, tx?: Transaction): Promise<Template | null> {
   for (const path of defaults) {
-    const snapshot = await db.doc(path).get();
+    const ref = db.doc(path);
+    const snapshot = await (tx ? tx.get(ref) : ref.get());
     if (snapshot.exists) return template(snapshot.data());
   }
   return null;
@@ -104,12 +113,7 @@ export function registerMenus(app: Express, database: () => Firestore, guard: (r
   }
 
   app.get('/api/v1/menus', read, handler(async (db, req) => {
-    const from = dateKey(req.query.from);
-    const to = dateKey(req.query.to);
-    const count = (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
-    if (count < 1 || count > 92) invalid('Select 1 to 92 days.');
-    const dates = Array.from({ length: count }, (_, i) =>
-      new Date(Date.parse(from) + i * 86400000).toISOString().slice(0, 10));
+    const dates = dateRange(req.query.from, req.query.to);
     const [docs, recurring] = await Promise.all([
       db.getAll(...dates.map(date => db.doc('menus/' + date))), readDefaults(db)
     ]);
@@ -144,7 +148,7 @@ export function registerMenus(app: Express, database: () => Firestore, guard: (r
     return { date, deleted: true };
   }));
 
-  app.get('/api/v1/default-menus', read, handler(readDefaults));
+  app.get('/api/v1/default-menus', read, handler(db => readDefaults(db)));
   app.put('/api/v1/default-menus', write, handler(async (db, req) => {
     const data = { ...template(req.body, true), updatedAt: new Date().toISOString() };
     const batch = db.batch();

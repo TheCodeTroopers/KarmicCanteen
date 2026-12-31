@@ -108,6 +108,48 @@ Menu fields are `breakfast`, `lunch`, `snacks` and `dinner`. Each list accepts n
 
 Sunday is closed. A dated menu overrides recurring defaults on other days. The first existing document wins in this order — `menus/default`, `defaultMenu/config`, then `dailyStaples/config`. An explicitly configured weekday takes precedence over the top-level lists even when empty. The standalone server updates all three default documents in one batch. Notification delivery for these new endpoints is deferred to the notification phase.
 
+## Standalone employee booking API
+
+All paths below use the prefix `/api/v1/bookings`. Only employees can access them. Send a Firebase bearer token. The backend derives the owner from that token and uses `mealSelections/{date}/users/{uid}`. These endpoints run on Express. The React app continues using its existing Firestore flow until the frontend migration.
+
+| Method and path | Behavior |
+| --- | --- |
+| `GET /me` | Return bookings in date order, including cancellations. Default window runs from 14 days ago through 92 days ahead in India. Supply both `from` and `to` for a custom range of up to 92 inclusive days. |
+| `GET /me/:date` | Return one booking with its opaque `version`. A missing booking returns 404. |
+| `POST /` | Create a booking or rebook a cancelled day. Supply `date` and `meals`. Duplicate active bookings return 409. |
+| `PATCH /:date` | Send `version` and the changed `meals`. Unspecified choices stay unchanged. Use cancellation to clear all meals. |
+| `POST /:date/cancel` | Send `version`. Cancellation clears all four choices and records the former choices in `cancelledMeals`. A repeat cancellation leaves the record unchanged. |
+| `POST /bulk/preview` | Check a range without writing. Returns ordered `results` and a map of `versions`. |
+| `POST /bulk` | Save eligible dates independently. Send the same inputs plus the preview's `versions` map, even when empty, to detect intervening changes. |
+
+Dates use `YYYY-MM-DD`. The four optional boolean meal keys are `breakfast`, `lunch`, `snacks` and `dinner`. New bookings require at least one selected meal. For example, a single booking request can use `{"date":"2027-01-04","meals":{"lunch":true}}`. Existing nonempty item arrays are read as selected. Writes use booleans.
+
+For bulk preview, send a JSON body such as the following.
+
+~~~json
+{
+  "from": "2027-01-04",
+  "to": "2027-01-09",
+  "meals": { "breakfast": true, "lunch": true },
+  "replaceExisting": false
+}
+~~~
+
+The inclusive limit is 92 days. Bulk requests skip active bookings by default. Replacing an active booking requires `replaceExisting: true` and its current version. Replacements apply the complete requested selection. Bulk results report unavailable choices in `missing` and book the available subset. Single-day writes reject unavailable selections.
+
+Check each date's `outcome` even after HTTP 200. Preview uses `ready`. Execution can return `created`, `updated`, `unchanged` or `failed`. Both can report `sunday`, `closed`, `alreadyBooked` or `noMenu`. Refresh and review a new preview for `conflict` dates. Re-read a single booking after a change for its new version. A stale single-day mutation returns 409.
+
+Each write transaction reads current settings and the employee booking. Creation and edits also read the applicable menu. The previous-day deadline is exclusive in India, including on retries. Sundays are closed. Cancellation remains possible before cutoff if a menu has been removed. API cancellations also write an immutable history entry to the booking's `cancellations` subcollection so a later rebooking can replace the current document.
+
+### Testing booking transactions
+
+Run `npm test` in `server/` for the normal suite. To exercise the Firebase Admin SDK against an isolated local Firestore instance, run the following from `madhwa-hackathon/` with Java 21 and the Firebase CLI available. The test uses a demo project and rejects non-loopback emulator addresses. It bypasses browser Firestore rules just like the standalone server.
+
+~~~sh
+npm --prefix server run build
+firebase emulators:exec --only firestore --project demo-canteen-bookings "node --test server/tests/emulator/bookings.test.js"
+~~~
+
 ## Vercel deployment
 
 Configure server and frontend environment variables in Vercel before building. The Vercel handlers under `api/` depend on the packages in this directory's `package.json`. Both the handlers and Express use `server/core/userManager.js`.
