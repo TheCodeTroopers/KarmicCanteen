@@ -6,6 +6,7 @@ import { publicProfile } from '../core/identity';
 import { usersRequest } from '../core/users';
 import { registerMenus } from './modules/menus';
 import { registerBookings } from './modules/bookings/routes';
+import { registerReports } from './modules/reports/routes';
 import { requirePermission, type Caller, type Permission } from './middleware/authentication';
 import type { Config } from './config';
 import type * as Core from '../core/userManager';
@@ -56,6 +57,7 @@ export function createApp(config: Config, core: Services, ready: () => Promise<b
   const guard = (permission: Permission) => requirePermission(core.authenticate, permission);
   registerMenus(app, () => core.admin.firestore(), guard);
   registerBookings(app, () => core.admin.firestore(), guard);
+  registerReports(app, () => core.admin.firestore(), guard);
   app.get('/api/v1/auth/me', guard('session'), (_req, res) => {
     res.json({ success: true, data: publicProfile(res.locals.caller) });
   });

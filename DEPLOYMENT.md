@@ -5,7 +5,7 @@ Use this guide with the [application guide](README.md) and [API reference](madhw
 | Target | What runs there |
 | --- | --- |
 | [Vercel](#deploy-to-vercel) (current hosting) | React build and Node functions from `api/`. These include the original POST handlers, session checks and versioned user management. |
-| [Company server](#deploy-to-a-company-server) (staging procedure) | React static files and the long-running Express API. Express also exposes the versioned menu, settings and booking routes. |
+| [Company server](#deploy-to-a-company-server) (staging procedure) | React static files and the long-running Express API. Express also exposes versioned menus, settings, bookings, reports and analytics. |
 
 Both paths require Firebase Auth, Firestore and FCM. The browser still reads and writes Firestore directly for core workflows. Keep the required rules and external connectivity in place. LDAP is deferred. The server example assumes Linux, systemd and Nginx. Validate it on staging before routing production traffic. The Vercel settings below are derived from the repository. Compare them with the existing project dashboard before changing it.
 

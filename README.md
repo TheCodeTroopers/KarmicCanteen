@@ -119,8 +119,11 @@ Development continues on `backend/overhaul`. Vercel remains the production host.
 | 3. User management | Super admin directory, versioned account operations, transactional profile and audit writes, and recovery tests |
 | 4. Menus and settings | Standalone API for daily and weekday menus and deadline settings. Calendar, editor and reports now use the same default document priority. |
 | 5. Employee bookings | Standalone employee reads, creation, edits, cancellation, bulk preview and execution. Transactions recheck deadlines and availability. Version checks protect against stale edits. |
+| 6. Reports and analytics | Express dashboard totals, employee participation, saved daily reports and paginated history. React continues to render PDF, CSV and Excel exports. |
 
-**Next milestone** — Phase 6 covers reports and analytics. Reuse [booking selection normalization](madhwa-hackathon/server/src/modules/bookings/policy.ts) for cancelled bookings and legacy arrays. Compare dashboard counts, employee participation and daily reports with the same React data. Keep PDF, CSV and Excel rendering in React.
+See the [reports API guide](madhwa-hackathon/README.md#standalone-reports-and-analytics-api) for the role matrix, emulator test and steps to reconcile the same meal date across all views. Verify with staging data before switching the React screens.
+
+**Next milestone** — Phase 7 covers device registration, notifications and announcements. Check existing event senders before switching delivery paths to prevent duplicates.
 
 ### Resuming development
 

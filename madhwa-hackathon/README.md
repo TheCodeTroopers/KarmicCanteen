@@ -152,6 +152,32 @@ npm --prefix server run build
 firebase emulators:exec --only firestore --project demo-canteen-bookings "node --test server/tests/emulator/bookings.test.js"
 ~~~
 
+## Standalone reports and analytics API
+
+These Express routes require a Firebase bearer token. Prefix each path with `/api/v1`. Use `YYYY-MM-DD` for a meal date. Success responses use `{ success: true, data: ... }`. The current React screens still access Firestore directly. PDF, Excel and CSV rendering stays in React.
+
+| Request | Access | Result |
+| --- | --- | --- |
+| `GET /analytics/dashboard?date=2027-05-04` | Admin | Live totals. Omit `date` for tomorrow in India. The existing dashboard field `todayParticipants` refers to the requested meal date. |
+| `GET /participation/:date` | Admin, super admin | Sorted employee directory, submission status, boolean choices and counts per meal. |
+| `GET /reports?limit=30` | Admin | Saved summaries in ascending meal-date order, without participant details. Use `after=<nextAfter>` for another page. The limit accepts 1–100. |
+| `GET /reports/:date` | Admin | Saved totals, participants and item counts. Returns 404 if the report has never been generated. |
+| `POST /reports/:date/generate` | Admin | Send an empty body. Recomputes and replaces `reports/{date}` transactionally from Firestore. No caller-supplied counts are accepted. |
+
+### Reconcile a meal date
+
+1. Choose one staging date. Read the dashboard and participation for that date. Count a person once for participation and once per selected meal for kitchen quantities. A nonempty legacy item list counts as one meal. Cancelled and cleared submissions count as submitted with no meals.
+2. Compare each dashboard meal total with `mealCounts[meal].opted + mealCounts[meal].outsideDirectory`. Historical bookings can outlive a directory entry. The directory contains employees and legacy students. `notOpted` includes employees without a submission. The dashboard percentage follows React's calculation using all participants divided by the current directory size.
+3. Generate the report and compare each meal total with the dashboard and CSV using unchanged bookings. Opening a saved report keeps its participant snapshot until regeneration. As in React, item counts for boolean choices use the currently resolved menu, excluding unavailable items. Historical arrays retain named items. The `hasData` flag indicates whether any booking documents existed, even on an all-cancelled day.
+4. After changing a booking, refresh the live views and regenerate the saved report to compare again. Check the directory totals in Excel and PDF independently if there are orders outside the directory.
+
+The server suite compares report calculations with the frontend meal helpers. Run it from a checkout containing both projects. To test Firestore queries, snapshot writes and pagination with Java 21 and the Firebase CLI, run these commands here.
+
+~~~sh
+npm --prefix server run build
+firebase emulators:exec --only firestore --project demo-canteen-reports "node --test server/tests/emulator/reports.test.js"
+~~~
+
 ## Vercel deployment
 
 Configure server and frontend environment variables in Vercel before building. The Vercel handlers under `api/` depend on the packages in this directory's `package.json`. Both the handlers and Express use `server/core/userManager.js`.
