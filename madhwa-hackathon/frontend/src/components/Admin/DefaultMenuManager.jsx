@@ -13,7 +13,7 @@
  *   - Sunday is a permanent weekly holiday (Holiday – No Meals).
  */
 
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { WEEKDAY_KEYS, WEEKDAY_LABELS, hasAnyMealItems } from '../../utils/dateUtils';
@@ -399,70 +399,73 @@ const DefaultMenuManager = () => {
       </div>
 
       <div className="meals-grid">
-        {MEAL_TYPES.map(({ key, label, icon: Icon, placeholder }) => (
-          <div key={key} className="meal-card">
-            <div className="meal-card-header">
-              <div className="header-title">
-                <Icon size={18} style={{ color: 'var(--accent-primary)', marginRight: '8px' }} />
-                <h3>{label}</h3>
+        {MEAL_TYPES.map((meal) => {
+          const { key, label, icon: Icon, placeholder } = meal;
+          return (
+            <div key={key} className="meal-card">
+              <div className="meal-card-header">
+                <div className="header-title">
+                  <Icon size={18} style={{ color: 'var(--accent-primary)', marginRight: '8px' }} />
+                  <h3>{label}</h3>
+                </div>
+                <span className="count-badge">{activeMenu[key].length} items</span>
               </div>
-              <span className="count-badge">{activeMenu[key].length} items</span>
-            </div>
 
-            <div className="add-item-form">
-              <input
-                type="text"
-                placeholder={`${placeholder} (${WEEKDAY_LABELS[selectedDay]})`}
-                value={currentItem[key]}
-                onChange={(e) =>
-                  setCurrentItem((prev) => ({ ...prev, [key]: e.target.value }))
-                }
-                onKeyPress={(e) => e.key === 'Enter' && handleAddItem(key)}
-              />
-              <button
-                className="btn btn-primary add-btn"
-                onClick={() => handleAddItem(key)}
-              >
-                Add
-              </button>
-            </div>
+              <div className="add-item-form">
+                <input
+                  type="text"
+                  placeholder={`${placeholder} (${WEEKDAY_LABELS[selectedDay]})`}
+                  value={currentItem[key]}
+                  onChange={(e) =>
+                    setCurrentItem((prev) => ({ ...prev, [key]: e.target.value }))
+                  }
+                  onKeyPress={(e) => e.key === 'Enter' && handleAddItem(key)}
+                />
+                <button
+                  className="btn btn-primary add-btn"
+                  onClick={() => handleAddItem(key)}
+                >
+                  Add
+                </button>
+              </div>
 
-            <div className="items-list">
-              {activeMenu[key].length === 0 ? (
-                <p className="empty-text">
-                  No items configured for {WEEKDAY_LABELS[selectedDay]} {label}
-                </p>
-              ) : (
-                activeMenu[key].map((item, index) => (
-                  <div key={index} className="item-row">
-                    <span className="item-name" title={item.name}>{item.name}</span>
+              <div className="items-list">
+                {activeMenu[key].length === 0 ? (
+                  <p className="empty-text">
+                    No items configured for {WEEKDAY_LABELS[selectedDay]} {label}
+                  </p>
+                ) : (
+                  activeMenu[key].map((item, index) => (
+                    <div key={index} className="item-row">
+                      <span className="item-name" title={item.name}>{item.name}</span>
 
-                    <div className="item-controls">
-                      <label className="availability-toggle">
-                        <input
-                          type="checkbox"
-                          checked={item.available}
-                          onChange={() => handleAvailabilityChange(key, index)}
-                        />
-                        <span className="toggle-label">
-                          {item.available ? 'Available' : 'Unavailable'}
-                        </span>
-                      </label>
+                      <div className="item-controls">
+                        <label className="availability-toggle">
+                          <input
+                            type="checkbox"
+                            checked={item.available}
+                            onChange={() => handleAvailabilityChange(key, index)}
+                          />
+                          <span className="toggle-label">
+                            {item.available ? 'Available' : 'Unavailable'}
+                          </span>
+                        </label>
 
-                      <button
-                        className="btn-remove"
-                        onClick={() => handleRemoveItem(key, index)}
-                        title="Remove item"
-                      >
-                        <X size={16} />
-                      </button>
+                        <button
+                          className="btn-remove"
+                          onClick={() => handleRemoveItem(key, index)}
+                          title="Remove item"
+                        >
+                          <X size={16} />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))
-              )}
+                  ))
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

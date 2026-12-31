@@ -1,6 +1,6 @@
 // src/components/Admin/MenuManager.jsx
-import React, { useState, useEffect } from 'react';
-import { doc, setDoc, getDoc, collection, getDocs, deleteDoc, writeBatch } from 'firebase/firestore';
+import { useState, useEffect } from 'react';
+import { doc, setDoc, getDoc, collection, getDocs, deleteDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { sendAdminEventNotification } from '../../utils/adminApi';
 import { getLocalDateString, parseLocalDate, isSundayDate, resolveDefaultMenuForDate, WEEKDAY_LABELS, getWeekdayKey } from '../../utils/dateUtils';

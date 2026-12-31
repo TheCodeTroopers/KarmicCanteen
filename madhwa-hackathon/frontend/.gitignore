@@ -9,6 +9,7 @@ lerna-debug.log*
 
 node_modules
 dist
+dev-dist
 dist-ssr
 *.local
 
@@ -25,15 +26,9 @@ dist-ssr
 
 # Environment files
 .env
-.env.local
+.env.*
+!.env.example
 
 *.json
-.env.*
-!.env.example
-
-.env
-.env.*
-!.env.example
-
 *firebase-adminsdk*.json
 *serviceAccountKey*.json

@@ -1,5 +1,4 @@
 // src/components/SuperAdmin/EmployeeTable.jsx
-import React from 'react';
 import { Trash2, UserX, Mail, IdCard, Building, Calendar, Edit3 } from 'lucide-react';
 
 const EmployeeTable = ({ employees, onSelectEmployee, onInitiateEdit, onInitiateDelete }) => {

@@ -1,5 +1,5 @@
 // src/components/Admin/ReportsDashboard.jsx
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { collection, getDocs, doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { getLocalDateString, resolveDefaultMenuForDate } from '../../utils/dateUtils';

@@ -1,12 +1,12 @@
 // src/components/Employee/MonthlyMealCalendar.jsx
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { 
   collection, 
   doc, 
   onSnapshot 
 } from 'firebase/firestore';
 import { db } from '../../firebase/config';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { getDocWithCache, docCacheKey } from '../../utils/indexedDbCache';
 import { getLocalDateString, isSundayDate, resolveDefaultMenuForDate } from '../../utils/dateUtils';
 import { ChevronLeft, ChevronRight, AlertTriangle, RefreshCw, CalendarRange } from 'lucide-react';

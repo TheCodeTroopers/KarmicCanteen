@@ -12,7 +12,7 @@ export default defineConfig({
       devOptions: {
         enabled: false
       },
-      includeAssets: ['favicon.ico', 'logo.png', 'icons/*.png'],
+      includeAssets: ['logo.png', 'icons/*.png'],
       manifest: {
         name: 'Karmic Canteen - Smart Meal Management',
         short_name: 'Karmic Canteen',
@@ -45,7 +45,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json,woff,woff2}'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/ml-api/, /^\/api/],
+        navigateFallbackDenylist: [/^\/api/],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
@@ -84,11 +84,6 @@ export default defineConfig({
   ],
   server: {
     proxy: {
-      '/ml-api': {
-        target: 'http://localhost:5000',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/ml-api/, '/api')
-      },
       '/api': {
         target: 'http://localhost:5001',
         changeOrigin: true

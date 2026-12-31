@@ -1,7 +1,7 @@
 // src/components/SuperAdmin/AddEmployeeModal.jsx
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { X, UserPlus, Mail, User, Building, IdCard, AlertCircle, Lock, Eye, EyeOff, Loader2 } from 'lucide-react';
-import { DEPARTMENTS } from './mockEmployees';
+import { DEPARTMENTS } from './departments';
 
 const AddEmployeeModal = ({ isOpen, onClose, onAddEmployee, loading = false, existingEmployees = [] }) => {
   const [formData, setFormData] = useState({

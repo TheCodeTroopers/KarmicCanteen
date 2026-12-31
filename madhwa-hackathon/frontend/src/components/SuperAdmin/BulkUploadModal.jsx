@@ -1,5 +1,5 @@
 // src/components/SuperAdmin/BulkUploadModal.jsx
-import React, { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import {
   X,
   Upload,
@@ -14,7 +14,7 @@ import {
   ChevronUp,
   Mail
 } from 'lucide-react';
-import { DEPARTMENTS } from './mockEmployees';
+import { DEPARTMENTS } from './departments';
 
 // ─── CSV Template ───────────────────────────────────────────────────────────
 const CSV_TEMPLATE_HEADERS = ['Name', 'Email', 'Employee ID', 'Department'];

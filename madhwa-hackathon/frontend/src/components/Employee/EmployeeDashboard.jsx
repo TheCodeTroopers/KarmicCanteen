@@ -1,11 +1,11 @@
 // src/components/Employee/EmployeeDashboard.jsx
 // Simple employee home: slim header (deadline + notifications bell), a strip
 // for tomorrow's booking, a one-month calendar and My Orders.
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { doc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { getDocWithCache, docCacheKey } from '../../utils/indexedDbCache';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { getLocalDateString, isSundayDate } from '../../utils/dateUtils';
 import {
   getMealChoicesFromSelection,

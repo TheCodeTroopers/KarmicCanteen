@@ -1,5 +1,4 @@
 // src/components/SuperAdmin/DeleteEmployeeModal.jsx
-import React from 'react';
 import { AlertTriangle, Trash2, X, Loader2 } from 'lucide-react';
 
 const DeleteEmployeeModal = ({ isOpen, employee, onClose, onConfirm, loading = false }) => {

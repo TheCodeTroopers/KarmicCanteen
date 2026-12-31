@@ -1,7 +1,7 @@
 // src/components/Admin/AdminDashboard.jsx
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom';
-import { Settings, BarChart3, UtensilsCrossed, TrendingUp, Cpu, Megaphone, Settings2, Coffee, Users, Bell } from 'lucide-react';
+import { Settings, BarChart3, UtensilsCrossed, TrendingUp, Megaphone, Settings2, Coffee, Users, Bell } from 'lucide-react';
 import notificationService from '../../utils/notificationService';
 import AnalyticsDashboard from './AnalyticsDashboard';
 import MenuManager from './MenuManager';
@@ -177,11 +177,11 @@ const AdminDashboard = () => {
           <Route path="analytics" element={<AnalyticsDashboard />} />
           <Route path="menu" element={<MenuManager />} />
           <Route path="default-menu" element={<DefaultMenuManager />} />
-          <Route path="staples" element={<DefaultMenuManager />} />
           <Route path="reports" element={<ReportsDashboard />} />
           <Route path="meal-participation" element={<MealParticipationReport />} />
           <Route path="announcements" element={<FestivalAnnouncements />} />
           <Route path="settings" element={<AdminSettings />} />
+          <Route path="*" element={<Navigate to="/admin/analytics" replace />} />
         </Routes>
       </div>
     </div>

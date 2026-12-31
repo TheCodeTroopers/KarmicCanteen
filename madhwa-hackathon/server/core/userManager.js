@@ -593,9 +593,7 @@ async function createUserAccountCore(idToken, payload = {}) {
  * Safe Deletion Principle:
  *   1. Deletes the Firebase Auth account so the user can no longer log in.
  *   2. Removes or soft-deletes the `users/{uid}` profile document.
- *   3. PRESERVES historical meal selections (`mealSelections/{date}/users/{uid}`)
- *      and working-mode records (`workingModes/{date}/users/{uid}`) to keep
- *      canteen demand forecasts, attendance metrics, and audit reports intact.
+ *   3. Preserves historical meal selections for attendance and audit reports.
  *
  * @param {string} idToken - Caller's Firebase ID token
  * @param {string} targetUid - UID of the employee to remove
@@ -638,7 +636,7 @@ async function deleteUserAccountCore(idToken, targetUid) {
   }
 
   // 2. Remove profile document from `users/{uid}`
-  // NOTE: /mealSelections/{date}/users/{uid} and /workingModes/ are strictly left intact
+  // NOTE: /mealSelections/{date}/users/{uid} is left intact
   if (userDoc.exists) {
     await userRef.delete();
   }
