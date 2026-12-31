@@ -23,8 +23,9 @@ Development continues on `backend/overhaul`. Vercel remains the production host.
 | --- | --- |
 | 1. Server foundation | Express and TypeScript startup, configuration validation, health and readiness checks, request logging, graceful shutdown and compatibility with the eight original POST routes |
 | 2. Identity and access | Shared Firebase token verification, role checks, revoked and disabled account handling, and the `/api/v1/auth/me` and `/api/v1/auth/session` endpoints |
+| 3. User management | Super admin directory, versioned account operations, transactional profile and audit writes, and recovery tests |
 
-**Next milestone** — Phase 3 adds a super admin user directory, account operations under `/api/v1/users`, validation, audit records and tests for partial failures. Keep the existing React routes and Vercel handlers working during migration.
+**Next milestone** — Phase 4 covers menus and settings. Compare the fallback order in the calendar, menu manager and reports before standardizing it. Keep existing React routes and Vercel handlers available during migration.
 
 ### Resuming development
 

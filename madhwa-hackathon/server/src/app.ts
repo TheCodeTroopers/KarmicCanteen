@@ -3,6 +3,7 @@ import express, { type ErrorRequestHandler, type Request, type Response } from '
 import cors from 'cors';
 import helmet from 'helmet';
 import { publicProfile } from '../core/identity';
+import { usersRequest } from '../core/users';
 import { requirePermission, type Caller, type Permission } from './middleware/authentication';
 import type { Config } from './config';
 import type * as Core from '../core/userManager';
@@ -32,7 +33,7 @@ export function createApp(config: Config, core: Services, ready: () => Promise<b
   });
   app.use(helmet());
   app.use(cors({
-    origin: config.origins, methods: ['GET', 'POST', 'OPTIONS'],
+    origin: config.origins, methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'], exposedHeaders: ['X-Request-ID']
   }));
   app.use(express.json({ limit: '1mb' }));
@@ -56,6 +57,15 @@ export function createApp(config: Config, core: Services, ready: () => Promise<b
   });
   app.get('/api/v1/auth/session', guard('session'), (_req, res) => {
     res.json({ success: true, data: { valid: true } });
+  });
+
+  app.all('/api/v1/users/:uid?', guard('accounts'), async (req, res, next) => {
+    try {
+      const { status, data } = await usersRequest(core, res.locals.caller, req, req.params.uid);
+      res.status(status).json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
   });
 
   function post(path: string, permission: Permission, operation: Operation, status = 200) {

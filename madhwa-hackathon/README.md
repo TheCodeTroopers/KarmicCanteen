@@ -74,6 +74,23 @@ Firebase Authentication handles sign-in. Send the current Firebase ID token as `
 
 The legacy `student` role maps to `employee`. Missing or unrecognized roles return HTTP 403. A missing, malformed, expired or revoked token or a disabled account returns HTTP 401. The identity endpoints do not create a separate server session. The React app still uses Firebase directly for sign-in and Firestore operations.
 
+## User management API
+
+The versioned routes require a super admin token. They return `{ success: true, data }` on success. The original POST routes continue to support the React dashboard, which still uses Firestore subscriptions for directory reads.
+
+| Method and path | Contract |
+| --- | --- |
+| `GET /api/v1/users` | Returns `users` and `nextCursor` in document ID order. Optional filters are `role`, `limit` (1–100, default 25), and `after` (the previous cursor). Keep the role filter unchanged across pages. |
+| `GET /api/v1/users/:uid` | Returns the requested profile with only directory fields. |
+| `POST /api/v1/users` | Accepts email, password, role, name, employeeId and department. Role defaults to employee. Employee ID is required for employees. Only employees and admins can be created. |
+| `PATCH /api/v1/users/:uid` | Accepts name, email, employeeId or department. Role changes are forbidden. |
+| `DELETE /api/v1/users/:uid` | Removes Auth access and the profile. Historical meal records remain intact. |
+| `POST /api/v1/users/bulk` | Accepts an `employees` array of named employees with email and employee ID. Check each row's `success` and `emailSent` flags independently. |
+
+The server writes actor UID, target UID, action and timestamp to `accountAudit` in the same transaction as each profile change. Firebase Auth is a separate service. If a profile write fails, the server attempts to remove the new Auth account or restore the original Auth fields. Inspect any `account-recovery-required` log before retrying. If deletion failed after Auth removal, retry the same UID to finish deleting the profile. A failed setup email leaves the account in place. Use password reset to resend access.
+
+Read-only checks against Firebase verified pagination, individual profiles and denial for employee and admin callers. Mutations, retries and rollback paths have been tested with simulated services. Verify those paths on isolated staging accounts before cutover.
+
 ## Vercel deployment
 
 Configure server and frontend environment variables in Vercel before building. The Vercel handlers under `api/` depend on the packages in this directory's `package.json`. Both the handlers and Express use `server/core/userManager.js`.
