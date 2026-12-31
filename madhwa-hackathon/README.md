@@ -1,5 +1,7 @@
 # Web application setup
 
+See the [user and developer guide](../README.md#how-to-use-karmic-canteen) for daily workflows and the [deployment guide](../DEPLOYMENT.md) for Vercel, standalone hosting, verification and rollback.
+
 Use Node.js 22.12 or newer. Run the commands below from the directory containing this file.
 
 ## Configuration
