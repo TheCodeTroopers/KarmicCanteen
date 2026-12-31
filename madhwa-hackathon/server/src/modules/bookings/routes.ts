@@ -4,8 +4,9 @@ import type { Permission } from '../../middleware/authentication';
 import { dateKey, dateRange } from '../menus';
 import { bulkRequest, fields, indiaDate, preferences, version } from './policy';
 import { bookingService } from './service';
+import type { Hooks } from '../notifications';
 
-export function registerBookings(app: Express, database: () => Firestore, guard: (role: Permission) => RequestHandler) {
+export function registerBookings(app: Express, database: () => Firestore, guard: (role: Permission) => RequestHandler, hooks: Hooks) {
   const employee = guard('ownBookings');
   const base = '/api/v1/bookings';
   type Service = ReturnType<typeof bookingService>;
@@ -13,8 +14,21 @@ export function registerBookings(app: Express, database: () => Firestore, guard:
   function handler(run: (service: Service, req: Request) => Promise<unknown>, status = 200): RequestHandler {
     return async (req, res, next) => {
       try {
-        const service = bookingService(database(), res.locals.caller);
-        const data = await run(service, req);
+        const caller = res.locals.caller;
+        const service = bookingService(database(), caller);
+        const data = await run({
+          ...service,
+          async save(date, command) {
+            const result = await service.save(date, command);
+            await hooks.booking(caller, result);
+            return result;
+          },
+          async bulk(request) {
+            const result = await service.bulk(request);
+            await hooks.bulk(caller, result.results);
+            return result;
+          }
+        }, req);
         res.status(status).json({ success: true, data });
       } catch (error) {
         next(error);

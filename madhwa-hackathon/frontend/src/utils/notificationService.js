@@ -152,12 +152,7 @@ class NotificationService {
         serviceWorkerRegistration,
       });
 
-      if (token) {
-        const maskedToken = `${token.slice(0, 8)}...${token.slice(-6)}`;
-        console.info(
-          `FCM token generated (${maskedToken}, length=${token.length}) for SW scope: ${serviceWorkerRegistration.scope}`
-        );
-      } else {
+      if (!token) {
         console.warn('getToken() returned an empty token.');
       }
 
@@ -200,14 +195,17 @@ class NotificationService {
       return null;
     }
 
-    if (this.tokenSyncPromise) {
+    if (this.tokenSyncPromise && this.syncUser === auth.currentUser) {
       return this.tokenSyncPromise;
     }
 
+    const user = auth.currentUser;
+    this.syncUser = user;
+    const isCurrent = () => this.syncUser === user && auth.currentUser === user;
     this.tokenSyncPromise = (async () => {
       try {
         const token = await this.getFcmToken();
-        if (!token) {
+        if (!token || !isCurrent()) {
           return null;
         }
 
@@ -219,6 +217,7 @@ class NotificationService {
             : 'unknown';
 
         const existingSnap = await getDoc(tokenRef);
+        if (!isCurrent()) return null;
 
         if (existingSnap.exists()) {
           if (existingSnap.data()?.token === token) {
@@ -250,7 +249,7 @@ class NotificationService {
         });
         return null;
       } finally {
-        this.tokenSyncPromise = null;
+        if (this.syncUser === user) this.tokenSyncPromise = null;
       }
     })();
 
@@ -266,6 +265,9 @@ class NotificationService {
       return;
     }
 
+    // Invalidate pending token reads before deleting the current device.
+    this.syncUser = null;
+    this.tokenSyncPromise = null;
     const deviceId = localStorage.getItem(DEVICE_ID_STORAGE_KEY);
     if (!deviceId) {
       return;
@@ -371,53 +373,6 @@ class NotificationService {
         { action: 'view', title: 'View Menu' },
         { action: 'dismiss', title: 'Dismiss' },
       ],
-    });
-  }
-
-  /**
-   * Supports current boolean meal preferences
-   * and historical item arrays.
-   */
-  showConfirmationNotification(selectedMeals = {}) {
-    const mealTypes = ['breakfast', 'lunch', 'snacks', 'dinner'];
-    const selectedLabels = [];
-
-    mealTypes.forEach((type) => {
-      const value = selectedMeals?.[type];
-      const label = type.charAt(0).toUpperCase() + type.slice(1);
-
-      if (value === true) {
-        selectedLabels.push(label);
-      } else if (Array.isArray(value) && value.length > 0) {
-        selectedLabels.push(
-          `${label} (${value.length} item${value.length === 1 ? '' : 's'})`
-        );
-      }
-    });
-
-    const title = '✅ Meal Preferences Confirmed';
-
-    const body = selectedLabels.length > 0
-      ? `Your preferences are saved for: ${selectedLabels.join(', ')}.`
-      : 'Your meal preferences have been saved. You have not opted in for any meals.';
-
-    return this.showNotification(title, {
-      body,
-      tag: 'meal-confirmation',
-      icon: '/icons/pwa-192x192.png',
-      requireInteraction: false,
-    });
-  }
-
-  /**
-   * Show deadline warning notification.
-   */
-  showDeadlineWarning(timeRemaining) {
-    return this.showNotification('⏰ Deadline Approaching!', {
-      body: `Only ${timeRemaining} left to select your meals for tomorrow. Don't miss out!`,
-      tag: 'deadline-warning',
-      icon: '/icons/pwa-192x192.png',
-      requireInteraction: true,
     });
   }
 

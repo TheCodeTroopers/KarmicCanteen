@@ -86,7 +86,7 @@ Open the URL printed by Vite. Visit [API health](http://localhost:5001/api/healt
 Run from `madhwa-hackathon/` after installing dependencies.
 
 ~~~sh
-node --test frontend/tests/bulkDate.test.mjs
+node --test frontend/tests/*.test.mjs
 npm --prefix frontend run lint -- --max-warnings 0
 npm --prefix frontend run build
 npm --prefix server test
@@ -120,10 +120,11 @@ Development continues on `backend/overhaul`. Vercel remains the production host.
 | 4. Menus and settings | Standalone API for daily and weekday menus and deadline settings. Calendar, editor and reports now use the same default document priority. |
 | 5. Employee bookings | Standalone employee reads, creation, edits, cancellation, bulk preview and execution. Transactions recheck deadlines and availability. Version checks protect against stale edits. |
 | 6. Reports and analytics | Express dashboard totals, employee participation, saved daily reports and paginated history. React continues to render PDF, CSV and Excel exports. |
+| 7. Notifications and announcements | Device registration and removal, shared delivery limits, post-commit notifications and announcement APIs. Real-device FCM verification remains pending. |
 
 See the [reports API guide](madhwa-hackathon/README.md#standalone-reports-and-analytics-api) for the role matrix, emulator test and steps to reconcile the same meal date across all views. Verify with staging data before switching the React screens.
 
-**Next milestone** — Phase 7 covers device registration, notifications and announcements. Check existing event senders before switching delivery paths to prevent duplicates.
+**Next milestone** — Phase 8 integrates React with the standalone API feature by feature. Follow the [notification guide](madhwa-hackathon/README.md#standalone-notifications-and-announcements-api) to avoid duplicate sends when moving writes. Verify live updates, offline behavior and account switching before tightening Firestore rules.
 
 ### Resuming development
 

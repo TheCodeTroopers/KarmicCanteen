@@ -8,10 +8,9 @@
 'use strict';
 
 const { assertAdmin, sendTestNotificationCore } = require('../../server/core/userManager');
-const { createNotificationHandler, enforceNotificationRateLimit } = require('../_lib/notificationHandler');
+const { createNotificationHandler } = require('../_lib/notificationHandler');
 
 module.exports = createNotificationHandler('admin/send-test-notification', async (idToken, body) => {
   const { uid } = await assertAdmin(idToken);
-  enforceNotificationRateLimit(uid);
   return sendTestNotificationCore(uid, body);
 });

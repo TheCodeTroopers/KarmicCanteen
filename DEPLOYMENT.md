@@ -17,7 +17,7 @@ Both paths require Firebase Auth, Firestore and FCM. The browser still reads and
 ~~~sh
 npm --prefix frontend ci
 npm --prefix server ci
-node --test frontend/tests/bulkDate.test.mjs
+node --test frontend/tests/*.test.mjs
 npm --prefix frontend run lint -- --max-warnings 0
 npm --prefix server test
 npm --prefix frontend run build
@@ -129,7 +129,7 @@ Run `sudo nginx -t` and then `sudo systemctl reload nginx`. Confirm the certific
 1. Open `/login` directly, refresh it and confirm the app loads. Check that JavaScript assets and `/firebase-messaging-sw.js` return JavaScript. Verify the Firebase project in the browser before entering test data.
 2. On either host run `curl -i https://canteen.example.com/api/v1/auth/me` against the actual domain without credentials. Expect HTTP 401 and JSON. HTML usually points to the SPA rewrite or a missing function. On a protected preview, authenticate to the hosting layer first.
 3. On Express, `/api/health` should return 200. `/api/v1/ready` reads `settings/deadline` and may cache success for 15 seconds. For 503 check the runtime credentials, project ID, outbound connectivity and Firestore access. For 502 check the proxy port and `journalctl -u canteen -n 100`.
-4. In staging, run the [role and booking checks](README.md#test-and-troubleshoot), verify account setup email delivery and test foreground and background notifications. On production use read-only checks unless a test write has been approved.
+4. In staging, run the [role and booking checks](README.md#test-and-troubleshoot), verify account setup email delivery and [test notifications on dedicated devices](madhwa-hackathon/README.md#verify-notifications). Both API hosts need access to the same target project's server-only `notificationLimits` collection and FCM. On production use read-only checks unless a test write has been approved.
 5. Monitor function logs or the service journal and Nginx error logs for failed requests. Record the active commit, host, test results and time.
 
 ## Roll back

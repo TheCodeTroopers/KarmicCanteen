@@ -178,12 +178,26 @@ for (const [route, role, body, status] of routes) {
   });
 }
 
-test('rate limits test notifications per user', async () => {
-  const app = api();
-  for (const status of [200, 429]) {
-    await request(app).post('/api/employee/send-test-notification/')
-      .set('Authorization', 'Bearer employee').send({}).expect(status);
-  }
+test('legacy and versioned routes share a test notification limit across instances', async () => {
+  const { notifications } = require('../dist/core/notifications');
+  const store = new Map();
+  const db = {
+    doc: path => path,
+    runTransaction: fn => fn({
+      get: async path => ({ get: key => store.get(path)?.[key] }),
+      set: (path, data) => store.set(path, data)
+    }),
+    collection: () => ({ doc: () => ({ collection: () => ({ get: async () => ({ docs: [] }) }) }) })
+  };
+  const admin = { firestore: () => db };
+  const services = { ...core, AppError: standaloneIdentity.AppError, admin, ...notifications(admin) };
+  const app = api(services);
+  await request(api(services)).post('/api/v1/notifications/test')
+    .set('Authorization', 'Bearer employee').send({}).expect(200);
+  await request(app).post('/api/employee/send-test-notification/')
+    .set('Authorization', 'Bearer employee').send({}).expect(429);
+  await request(app).post('/api/admin/send-test-notification')
+    .set('Authorization', 'Bearer admin').send({}).expect(200);
 });
 
 test('health and readiness distinguish dependency failure from process health', async () => {

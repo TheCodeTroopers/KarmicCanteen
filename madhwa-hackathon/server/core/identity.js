@@ -17,6 +17,7 @@ const permissions = {
   accounts: ['super_admin'],
   ownBookings: ['employee'],
   manageMenus: ['admin'],
+  announcements: ['admin'],
   reports: ['admin'],
   participation: ['admin', 'super_admin'],
   adminNotifications: ['admin', 'super_admin'],

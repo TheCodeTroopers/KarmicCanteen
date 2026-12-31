@@ -5,7 +5,6 @@ import { db } from '../../firebase/config';
 import { useAuth } from '../../context/useAuth';
 import { cacheDocument, docCacheKey } from '../../utils/indexedDbCache';
 import { getLocalDateString, isSundayDate } from '../../utils/dateUtils';
-import notificationService from '../../utils/notificationService';
 import { sendEmployeeEventNotification } from '../../utils/adminApi';
 import {
   MEAL_KEYS,
@@ -318,10 +317,6 @@ const MonthlyDateDetailPanel = ({
       );
 
       showMessage('success', 'Meal preferences saved successfully!');
-      if (notificationService.isSupported() && Notification.permission === 'granted') {
-        notificationService.showConfirmationNotification(mealChoices);
-      }
-
       sendEmployeeEventNotification({
         type: 'meal_submitted',
         date: dateStr,

@@ -57,7 +57,7 @@ Serve `frontend/dist/` on HTTPS and forward `/api/` to Express without stripping
 
 - `GET /api/health` and `GET /api/v1/health` check the running process.
 - `GET /api/v1/ready` checks Firestore access by reading `settings/deadline`. The document may be absent. Successful probes are cached for 15 seconds. A failed probe or a three-second timeout returns HTTP 503.
-- The eight existing POST paths are unchanged. Logs include a request ID, route, status and duration. Test notifications are limited per user within each server process.
+- The eight existing POST paths are unchanged. Logs include a request ID, route, status and duration. Test notification limits are shared across instances through Firestore.
 - Send SIGTERM or SIGINT to stop accepting requests and release Firebase resources. Allow at least 15 seconds for shutdown.
 
 The test suite uses simulated services and compares the Express endpoints with the Vercel handlers. Before switching traffic, verify credentials and all three roles on a staging host. Keep the previous deployment available for rollback.
@@ -108,7 +108,7 @@ These endpoints are available on Express. The current React application continue
 
 Menu fields are `breakfast`, `lunch`, `snacks` and `dinner`. Each list accepts names or objects containing `name` and an optional boolean `available`. Defaults may include a `weekdays` object keyed by lowercase weekday names from Monday through Saturday. PUT replaces the document, so include all fields to retain.
 
-Sunday is closed. A dated menu overrides recurring defaults on other days. The first existing document wins in this order — `menus/default`, `defaultMenu/config`, then `dailyStaples/config`. An explicitly configured weekday takes precedence over the top-level lists even when empty. The standalone server updates all three default documents in one batch. Notification delivery for these new endpoints is deferred to the notification phase.
+Sunday is closed. A dated menu overrides recurring defaults on other days. The first existing document wins in this order — `menus/default`, `defaultMenu/config`, then `dailyStaples/config`. An explicitly configured weekday takes precedence over the top-level lists even when empty. The standalone server updates all three default documents in one batch.
 
 ## Standalone employee booking API
 
@@ -177,6 +177,38 @@ The server suite compares report calculations with the frontend meal helpers. Ru
 npm --prefix server run build
 firebase emulators:exec --only firestore --project demo-canteen-reports "node --test server/tests/emulator/reports.test.js"
 ~~~
+
+## Standalone notifications and announcements API
+
+Use `Authorization: Bearer <Firebase ID token>`. Prefix these Express routes with `/api/v1`. The existing Vercel event endpoints use the same delivery module. The React client still registers its own devices, removes them on logout and manages announcements through Firestore pending Phase 8.
+
+| Request | Who | How to use it |
+| --- | --- | --- |
+| `POST /notifications/devices` | Signed-in users | Send `{"deviceId":"browser-1","token":"<FCM token>"}` after granting permission and on token refresh. Use a stable ID per browser. |
+| `DELETE /notifications/devices/:id` | Signed-in users | Remove the current device before signing out. Other devices and accounts keep their registrations. |
+| `POST /notifications/test` | Signed-in users | Send `{}` or optional `title` and `body`. Targets only the caller. |
+| `GET /announcements` | Signed-in users | Returns the latest 50 entries in descending timestamp order. |
+| `POST /announcements` | Admin | Send `title` (1–100 characters) and `message` (1–500). Saves a notice and attempts a push to employees, including legacy students. Identical retries within a minute return the original ID. |
+| `DELETE /announcements/:id` | Admin | Removes the saved notice. Already delivered alerts remain on devices. |
+
+### Delivery behavior
+
+- Devices use `users/{uid}/fcmTokens/{deviceId}`. Only the authenticated user's path is used. Device IDs accept 1–128 letters, digits, underscores or hyphens, excluding reserved Firestore names.
+- Express creates, edits and cancellations notify the employee and kitchen administrators after commit. Bulk saves produce one summary of changed dates. Previews, skipped days and unchanged bookings send nothing. Dated menu publications notify employees and other administrators. Menu deletions and deadline changes notify administrators.
+- The current browser still requests legacy events after direct writes. Stop issuing those requests for each feature when migrating it to the versioned write endpoints. The server checks the stored booking or menu and uses its revision for duplicate prevention. Default menu updates do not broadcast.
+- `notificationLimits` stores a bounded rolling window per caller and action, shared across instances. Keep this collection server-only. Per minute, allow one test, one deadline reminder, 30 single booking events, five bulk summaries, 15 admin events and five announcements. Direct requests over the limit return HTTP 429. Suppressed delivery leaves committed business data intact.
+- Web pushes use data messages. The foreground listener or messaging worker displays the alert. Delivery retries only explicit transient failures twice. Invalid tokens are removed after confirming the stored token still matches. An uncertain transport failure is not replayed. Delivery is best effort. A crash between commit and delivery can lose an alert.
+
+### Verify notifications
+
+Run these commands from `madhwa-hackathon/` with Java 21 and the Firebase CLI. The emulator test starts two Express instances and uses a fake messaging provider.
+
+~~~sh
+npm --prefix server run build
+firebase emulators:exec --only firestore --project demo-canteen-notifications "node --test server/tests/emulator/notifications.test.js"
+~~~
+
+On a dedicated staging project, sign in on two test devices. Allow notifications and check the worker at `/firebase-messaging-sw.js`. Trigger a self-test with one tab visible and the other in the background. Repeat after the rate window with the tabs reversed. Check for one notification per registered device. Sign out of one device, repeat the test and confirm only the remaining device receives it. Use test-only accounts for broadcasts. Confirm booking changes, cancellations and notices appear once for each intended audience.
 
 ## Vercel deployment
 

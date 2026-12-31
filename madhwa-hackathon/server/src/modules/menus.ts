@@ -1,7 +1,8 @@
 import type { Express, Request, RequestHandler } from 'express';
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
 import { AppError } from '../../core/identity';
-import type { Permission } from '../middleware/authentication';
+import type { Caller, Permission } from '../middleware/authentication';
+import type { Hooks } from './notifications';
 
 export const meals = ['breakfast', 'lunch', 'snacks', 'dinner'] as const;
 const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -98,13 +99,13 @@ export function deadline(data: Record<string, unknown> = {}) {
   return { deadlineHour, deadlineMinute };
 }
 
-export function registerMenus(app: Express, database: () => Firestore, guard: (role: Permission) => RequestHandler) {
+export function registerMenus(app: Express, database: () => Firestore, guard: (role: Permission) => RequestHandler, hooks: Hooks) {
   const read = guard('session');
   const write = guard('manageMenus');
-  function handler(run: (db: Firestore, req: Request) => Promise<unknown>): RequestHandler {
+  function handler(run: (db: Firestore, req: Request, caller: Caller) => Promise<unknown>): RequestHandler {
     return async (req, res, next) => {
       try {
-        const data = await run(database(), req);
+        const data = await run(database(), req, res.locals.caller);
         res.json({ success: true, data });
       } catch (error) {
         next(error);
@@ -128,7 +129,7 @@ export function registerMenus(app: Express, database: () => Firestore, guard: (r
     return resolveMenu(date, snap.data(), snap.exists ? null : await readDefaults(db));
   }));
 
-  app.put('/api/v1/menus/:date', write, handler(async (db, req) => {
+  app.put('/api/v1/menus/:date', write, handler(async (db, req, caller) => {
     const date = dateKey(req.params.date);
     if (weekday(date) === 'sunday') invalid('Sunday is closed.');
     const items = menu(req.body, true);
@@ -139,12 +140,19 @@ export function registerMenus(app: Express, database: () => Firestore, guard: (r
       const original = await tx.get(ref);
       tx.set(ref, { ...items, date, updatedAt: now, createdAt: original.get('createdAt') ?? now });
     });
+    await hooks.admin(caller, 'menu_published', date);
     return { date, menu: items };
   }));
 
-  app.delete('/api/v1/menus/:date', write, handler(async (db, req) => {
+  app.delete('/api/v1/menus/:date', write, handler(async (db, req, caller) => {
     const date = dateKey(req.params.date);
-    await db.doc('menus/' + date).delete();
+    const ref = db.doc('menus/' + date);
+    const deleted = await db.runTransaction(async tx => {
+      if (!(await tx.get(ref)).exists) return false;
+      tx.delete(ref);
+      return true;
+    });
+    if (deleted) await hooks.admin(caller, 'menu_deleted', date);
     return { date, deleted: true };
   }));
 
@@ -158,15 +166,17 @@ export function registerMenus(app: Express, database: () => Firestore, guard: (r
   }));
 
   app.get('/api/v1/settings', read, handler(async db => deadline((await db.doc('settings/deadline').get()).data())));
-  app.patch('/api/v1/settings', write, handler(async (db, req) => {
+  app.patch('/api/v1/settings', write, handler(async (db, req, caller) => {
     const patch = req.body;
     if (!record(patch) || !Object.keys(patch).length ||
         Object.keys(patch).some(key => !['deadlineHour', 'deadlineMinute'].includes(key))) invalid('Invalid settings.');
     const ref = db.doc('settings/deadline');
-    return db.runTransaction(async tx => {
+    const saved = await db.runTransaction(async tx => {
       const settings = deadline({ ...(await tx.get(ref)).data(), ...patch });
       tx.set(ref, { ...settings, updatedAt: new Date().toISOString() }, { merge: true });
       return settings;
     });
+    await hooks.admin(caller, 'deadline_updated');
+    return saved;
   }));
 }

@@ -162,9 +162,6 @@ const EmployeeDashboard = () => {
         }
         if (!alreadyNotified) {
           const timeRemaining = `${deadlineMinutes - minutesNow} minutes`;
-          if (notificationService.isSupported() && Notification.permission === 'granted') {
-            notificationService.showDeadlineWarning(timeRemaining);
-          }
           sendEmployeeEventNotification({
             type: 'deadline_reminder',
             date: nextTomorrow,

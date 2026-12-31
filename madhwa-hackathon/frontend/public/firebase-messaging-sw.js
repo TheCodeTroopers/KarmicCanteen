@@ -34,7 +34,7 @@ if (
       data: payload?.data || {},
     };
 
-    self.registration.showNotification(title, options);
+    return self.registration.showNotification(title, options);
   });
 }
 

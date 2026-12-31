@@ -7,6 +7,7 @@ import { usersRequest } from '../core/users';
 import { registerMenus } from './modules/menus';
 import { registerBookings } from './modules/bookings/routes';
 import { registerReports } from './modules/reports/routes';
+import { notificationHooks, registerNotifications } from './modules/notifications';
 import { requirePermission, type Caller, type Permission } from './middleware/authentication';
 import type { Config } from './config';
 import type * as Core from '../core/userManager';
@@ -55,8 +56,10 @@ export function createApp(config: Config, core: Services, ready: () => Promise<b
   });
 
   const guard = (permission: Permission) => requirePermission(core.authenticate, permission);
-  registerMenus(app, () => core.admin.firestore(), guard);
-  registerBookings(app, () => core.admin.firestore(), guard);
+  const hooks = notificationHooks(core, log);
+  registerNotifications(app, core, guard, hooks);
+  registerMenus(app, () => core.admin.firestore(), guard, hooks);
+  registerBookings(app, () => core.admin.firestore(), guard, hooks);
   registerReports(app, () => core.admin.firestore(), guard);
   app.get('/api/v1/auth/me', guard('session'), (_req, res) => {
     res.json({ success: true, data: publicProfile(res.locals.caller) });
@@ -101,20 +104,10 @@ export function createApp(config: Config, core: Services, ready: () => Promise<b
   post('/api/admin/bulk-create-users', 'accounts', (caller, body) =>
     core.bulkCreateUserAccountsCore(caller, body.employees ?? body));
 
-  const limited = new Set<string>();
-  function limitTest(uid: string) {
-    if (limited.has(uid)) {
-      throw new core.AppError(429, 'resource-exhausted', 'Please wait before retrying.');
-    }
-    limited.add(uid);
-    setTimeout(() => limited.delete(uid), 60000).unref();
-  }
   post('/api/admin/send-test-notification', 'adminNotifications', async ({ uid }, body) => {
-    limitTest(uid);
     return core.sendTestNotificationCore(uid, body);
   });
   post('/api/employee/send-test-notification', 'employeeNotifications', async ({ uid }, { title, body }) => {
-    limitTest(uid);
     return core.sendTestNotificationCore(uid, { title, body });
   });
   post('/api/notifications/employee-event', 'employeeNotifications', (caller, body) =>

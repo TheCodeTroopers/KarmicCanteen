@@ -29,6 +29,7 @@ function setup() {
     async runTransaction(fn) {
       return fn({
         get: ref => ref.get(),
+        delete: ref => docs.delete(ref.path),
         set: (ref, data, options) => docs.set(ref.path, options?.merge ? { ...docs.get(ref.path), ...data } : data)
       });
     }
