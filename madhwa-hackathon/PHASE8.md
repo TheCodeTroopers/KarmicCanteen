@@ -1,11 +1,11 @@
 # Phase 8 resume guide
 
-**Resume at 8B** on `backend/overhaul`. Run `git status -sb` and `git log -3 --oneline` first. Preserve any unfinished edits. Each row is a separately tested local checkpoint for Phase 8 only. Update this file in the same commit as the feature. Use the first pending row after an interruption. Keep Phase 9 on hold until the final verification row passes.
+**Resume at 8C** on `backend/overhaul`. Run `git status -sb` and `git log -3 --oneline` first. Preserve any unfinished edits. Each row is a separately tested local checkpoint for Phase 8 only. Update this file in the same commit as the feature. Use the first pending row after an interruption. Keep Phase 9 on hold until the final verification row passes.
 
 | Module | Work and switch suffix | Status |
 | --- | --- | --- |
 | 8A | Shared API client, switches and existing Vercel request adapters | Verified locally |
-| 8B | Dashboard totals — `ANALYTICS` | Pending |
+| 8B | Dashboard totals — `ANALYTICS` | Verified locally |
 | 8C | Employee participation and exports — `PARTICIPATION` | Pending |
 | 8D | Saved reports, generation and CSV — `REPORTS` | Pending |
 | 8E | Admin and employee announcements — `ANNOUNCEMENTS` | Pending |
@@ -40,5 +40,7 @@ The six Firestore subscriptions cover the super admin directory and admins, part
 From `madhwa-hackathon/frontend` run `node --test tests/*.test.mjs`, `npm run lint -- --max-warnings 0` and `npm run build`. Exercise the relevant switch both ways using fixtures or staging. For backend changes run `npm test` in `server`. Record checks and outstanding staging work below.
 
 - 8A tests cover defaults, overrides, token refresh, cancellation, timeouts, account changes and error handling. Existing admin and event paths share the new client. Run a real staging walkthrough in 8K.
+
+- 8B Chrome with fixtures showed identical totals and separate data paths on load and refresh. Polling cancellation and reconnect tests passed.
 
 To resume, ask to continue Phase 8 from the first pending module in `madhwa-hackathon/PHASE8.md` on the same branch.

@@ -1,5 +1,7 @@
 // src/components/Admin/AnalyticsDashboard.jsx
-import { useCallback, useState, useEffect } from 'react';
+import { useCallback, useState, useEffect, useRef } from 'react';
+import { api, apiEnabled } from '../../utils/api';
+import { pollApi } from '../../utils/pollApi';
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { getLocalDateString } from '../../utils/dateUtils';
@@ -13,7 +15,11 @@ const getTomorrowDate = () => {
   return getLocalDateString(tomorrow);
 };
 
+const backend = apiEnabled('ANALYTICS');
+
 const AnalyticsDashboard = () => {
+  const poll = useRef(null);
+  const [error, setError] = useState('');
   const [analytics, setAnalytics] = useState({
     totalEmployees: 0,
     todayParticipants: 0,
@@ -100,6 +106,23 @@ const AnalyticsDashboard = () => {
   }, []);
 
   useEffect(() => {
+    if (backend) {
+      poll.current = pollApi({
+        interval: 300000,
+        read: signal => api('/analytics/dashboard?date=' + getTomorrowDate(), { signal }),
+        onData(data) {
+          setAnalytics(data);
+          setLastUpdated(new Date());
+          setError('');
+          setLoading(false);
+        },
+        onError(err) {
+          setError(err.message);
+          setLoading(false);
+        }
+      });
+      return () => poll.current.stop();
+    }
     fetchAnalytics();
     // Refresh every 5 minutes
     const interval = setInterval(fetchAnalytics, 300000);
@@ -160,6 +183,15 @@ const AnalyticsDashboard = () => {
     );
   }
 
+  if (error) {
+    return (
+      <div className="analytics-dashboard">
+        <p role="alert">{error}</p>
+        <button className="btn btn-secondary" onClick={() => poll.current.refresh()}>Retry</button>
+      </div>
+    );
+  }
+
   const chartData = getChartData();
 
   return (
@@ -171,7 +203,7 @@ const AnalyticsDashboard = () => {
         </div>
         <button 
           className="btn btn-secondary refresh-btn" 
-          onClick={fetchAnalytics}
+          onClick={backend ? () => poll.current.refresh() : fetchAnalytics}
           disabled={loading}
         >
           <RefreshCw size={16} className="inline-icon" />Refresh
