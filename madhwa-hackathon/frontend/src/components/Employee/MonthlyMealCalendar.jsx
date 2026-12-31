@@ -151,53 +151,21 @@ const MonthlyMealCalendar = ({
 
 
 
-  // 2. Load the **default weekday** menu (priority: defaultMenu/config → menus/default → dailyStaples/config)
+  // Match the menu editor and reports, including intentionally empty templates.
   useEffect(() => {
-    const hasConfiguredMenu = (docData) => {
-      if (!docData) return false;
-      const hasLegacy = Boolean(
-        docData.breakfast?.length ||
-        docData.lunch?.length ||
-        docData.snacks?.length ||
-        docData.dinner?.length
-      );
-      const hasWeekdays =
-        docData.weekdays &&
-        typeof docData.weekdays === 'object' &&
-        Object.keys(docData.weekdays).length > 0;
-      return hasLegacy || hasWeekdays;
-    };
-
     const loadDefaultMenu = async () => {
       try {
-        // 1) defaultMenu/config
-        let ref = doc(db, 'defaultMenu', 'config');
-        let { data, exists, fromCache } = await getDocWithCache(
-          ref,
-          docCacheKey('defaultMenu', 'config')
-        );
-        // 2) fallback to menus/default if not found or empty data
-        if (!exists || !hasConfiguredMenu(data)) {
-          ref = doc(db, 'menus', 'default');
-          ({ data, exists, fromCache } = await getDocWithCache(
-            ref,
-            docCacheKey('menus', 'default')
-          ));
+        for (const [collectionName, id] of [['menus', 'default'], ['defaultMenu', 'config'], ['dailyStaples', 'config']]) {
+          const { data, exists, fromCache } = await getDocWithCache(
+            doc(db, collectionName, id), docCacheKey(collectionName, id)
+          );
+          if (fromCache) setOffline(true);
+          if (exists) {
+            setDefaultMenu(data);
+            return;
+          }
         }
-        // 3) final fallback to dailyStaples/config
-        if (!exists || !hasConfiguredMenu(data)) {
-          ref = doc(db, 'dailyStaples', 'config');
-          ({ data, exists, fromCache } = await getDocWithCache(
-            ref,
-            docCacheKey('dailyStaples', 'config')
-          ));
-        }
-        if (fromCache) setOffline(true);
-        if (exists && data && hasConfiguredMenu(data)) {
-          setDefaultMenu(data);
-        } else {
-          setDefaultMenu(null);
-        }
+        setDefaultMenu(null);
       } catch (e) {
         console.error('[MonthlyMealCalendar] Error loading default menu:', e);
       }

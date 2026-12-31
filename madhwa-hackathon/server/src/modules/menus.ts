@@ -1,0 +1,168 @@
+import type { Express, Request, RequestHandler } from 'express';
+import type { Firestore } from 'firebase-admin/firestore';
+import { AppError } from '../../core/identity';
+import type { Permission } from '../middleware/authentication';
+
+const meals = ['breakfast', 'lunch', 'snacks', 'dinner'] as const;
+const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const defaults = ['menus/default', 'defaultMenu/config', 'dailyStaples/config'];
+type Menu = Record<typeof meals[number], { name: string; available: boolean }[]>;
+type Template = Menu & { weekdays: Record<string, Menu> };
+
+function invalid(message: string): never {
+  throw new AppError(400, 'invalid-argument', message);
+}
+
+export function dateKey(value: unknown): string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) invalid('Expected YYYY-MM-DD.');
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) invalid('Invalid date.');
+  return value;
+}
+
+function weekday(date: string) {
+  return weekdays[new Date(date).getUTCDay()];
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function menu(input: unknown, writing = false): Menu {
+  if (!record(input)) invalid('Expected a menu object.');
+  const result = {} as Menu;
+  for (const key of meals) {
+    const items = input[key] === undefined ? [] : input[key];
+    const list = Array.isArray(items) ? items : !writing && record(items) ? Object.values(items) : null;
+    if (!list) invalid('Each meal must contain a list of items.');
+    result[key] = list.map(item => {
+      const obj = typeof item === 'string' ? { name: item, available: true } : item;
+      if (!record(obj) || typeof obj.name !== 'string' || !obj.name.trim()) invalid('Each item needs a name.');
+      if (obj.available !== undefined && typeof obj.available !== 'boolean') invalid('Invalid item availability.');
+      return { name: obj.name.trim(), available: obj.available !== false };
+    });
+  }
+  return result;
+}
+
+function template(input: unknown, writing = false): Template {
+  if (!record(input)) invalid('Expected a default menu.');
+  const days = input.weekdays ?? {};
+  if (!record(days)) invalid('Invalid weekdays.');
+  const configured: Record<string, Menu> = {};
+  for (const [day, value] of Object.entries(days)) {
+    if (!weekdays.slice(1).includes(day)) {
+      if (writing) invalid('Defaults must use Monday through Saturday.');
+      continue;
+    }
+    configured[day] = menu(value, writing);
+  }
+  if (writing && !meals.some(key => key in input) && !('weekdays' in input)) invalid('Missing default menus.');
+  return { ...menu(input, writing), weekdays: configured };
+}
+
+export async function readDefaults(db: Firestore): Promise<Template | null> {
+  for (const path of defaults) {
+    const snapshot = await db.doc(path).get();
+    if (snapshot.exists) return template(snapshot.data());
+  }
+  return null;
+}
+
+export function resolveMenu(date: string, specific: unknown, recurring: Template | null) {
+  const day = weekday(date);
+  if (day === 'sunday') return { date, source: 'holiday', menu: null };
+  if (specific) return { date, source: 'dated', menu: menu(specific) };
+  if (recurring?.weekdays[day]) return { date, source: 'weekday', menu: recurring.weekdays[day] };
+  if (recurring && meals.some(key => recurring[key].length)) {
+    return { date, source: 'legacy', menu: menu(recurring) };
+  }
+  return { date, source: 'missing', menu: null };
+}
+
+export function deadline(data: Record<string, unknown> = {}) {
+  const { deadlineHour = 21, deadlineMinute = 0 } = data;
+  if (typeof deadlineHour !== 'number' || !Number.isInteger(deadlineHour) || deadlineHour < 0 || deadlineHour > 23 ||
+      typeof deadlineMinute !== 'number' || !Number.isInteger(deadlineMinute) || deadlineMinute < 0 || deadlineMinute > 59) {
+    invalid('Expected an hour from 0 to 23 and minutes from 0 to 59.');
+  }
+  return { deadlineHour, deadlineMinute };
+}
+
+export function registerMenus(app: Express, database: () => Firestore, guard: (role: Permission) => RequestHandler) {
+  const read = guard('session');
+  const write = guard('manageMenus');
+  function handler(run: (db: Firestore, req: Request) => Promise<unknown>): RequestHandler {
+    return async (req, res, next) => {
+      try {
+        const data = await run(database(), req);
+        res.json({ success: true, data });
+      } catch (error) {
+        next(error);
+      }
+    };
+  }
+
+  app.get('/api/v1/menus', read, handler(async (db, req) => {
+    const from = dateKey(req.query.from);
+    const to = dateKey(req.query.to);
+    const count = (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
+    if (count < 1 || count > 92) invalid('Select 1 to 92 days.');
+    const dates = Array.from({ length: count }, (_, i) =>
+      new Date(Date.parse(from) + i * 86400000).toISOString().slice(0, 10));
+    const [docs, recurring] = await Promise.all([
+      db.getAll(...dates.map(date => db.doc('menus/' + date))), readDefaults(db)
+    ]);
+    const byDate = new Map(docs.map(doc => [doc.id, doc.data()]));
+    return dates.map(date => resolveMenu(date, byDate.get(date), recurring));
+  }));
+
+  app.get('/api/v1/menus/:date', read, handler(async (db, req) => {
+    const date = dateKey(req.params.date);
+    if (weekday(date) === 'sunday') return resolveMenu(date, null, null);
+    const snap = await db.doc('menus/' + date).get();
+    return resolveMenu(date, snap.data(), snap.exists ? null : await readDefaults(db));
+  }));
+
+  app.put('/api/v1/menus/:date', write, handler(async (db, req) => {
+    const date = dateKey(req.params.date);
+    if (weekday(date) === 'sunday') invalid('Sunday is closed.');
+    const items = menu(req.body, true);
+    if (!meals.some(key => items[key].length)) invalid('At least one menu item is required.');
+    const ref = db.doc('menus/' + date);
+    const now = new Date().toISOString();
+    await db.runTransaction(async tx => {
+      const original = await tx.get(ref);
+      tx.set(ref, { ...items, date, updatedAt: now, createdAt: original.get('createdAt') ?? now });
+    });
+    return { date, menu: items };
+  }));
+
+  app.delete('/api/v1/menus/:date', write, handler(async (db, req) => {
+    const date = dateKey(req.params.date);
+    await db.doc('menus/' + date).delete();
+    return { date, deleted: true };
+  }));
+
+  app.get('/api/v1/default-menus', read, handler(readDefaults));
+  app.put('/api/v1/default-menus', write, handler(async (db, req) => {
+    const data = { ...template(req.body, true), updatedAt: new Date().toISOString() };
+    const batch = db.batch();
+    for (const path of defaults) batch.set(db.doc(path), data);
+    await batch.commit();
+    return data;
+  }));
+
+  app.get('/api/v1/settings', read, handler(async db => deadline((await db.doc('settings/deadline').get()).data())));
+  app.patch('/api/v1/settings', write, handler(async (db, req) => {
+    const patch = req.body;
+    if (!record(patch) || !Object.keys(patch).length ||
+        Object.keys(patch).some(key => !['deadlineHour', 'deadlineMinute'].includes(key))) invalid('Invalid settings.');
+    const ref = db.doc('settings/deadline');
+    return db.runTransaction(async tx => {
+      const settings = deadline({ ...(await tx.get(ref)).data(), ...patch });
+      tx.set(ref, { ...settings, updatedAt: new Date().toISOString() }, { merge: true });
+      return settings;
+    });
+  }));
+}

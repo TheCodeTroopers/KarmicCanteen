@@ -91,6 +91,23 @@ The server writes actor UID, target UID, action and timestamp to `accountAudit` 
 
 Read-only checks against Firebase verified pagination, individual profiles and denial for employee and admin callers. Mutations, retries and rollback paths have been tested with simulated services. Verify those paths on isolated staging accounts before cutover.
 
+## Standalone menu and settings API
+
+These endpoints are available on Express. The current React application continues to read and write menus and settings through Firestore. Existing Vercel handlers are unchanged for these features. All supported roles can read. Only the admin role can change menus or settings, consistent with Firestore rules.
+
+| Method and path | Contract |
+| --- | --- |
+| `GET /api/v1/menus?from=2027-01-01&to=2027-01-07` | Inclusive range of 1 to 92 days, ordered by date |
+| `GET /api/v1/menus/:date` | ISO date, source and resolved menu. Source is holiday, dated, weekday, legacy or missing. |
+| `PUT /api/v1/menus/:date` | Replace a daily menu. At least one item is required. Sunday publication is rejected. |
+| `DELETE /api/v1/menus/:date` | Remove a dated override and restore default resolution |
+| `GET /api/v1/default-menus`, `PUT /api/v1/default-menus` | Read or replace weekday templates and legacy top-level meal lists |
+| `GET /api/v1/settings`, `PATCH /api/v1/settings` | Read or change integer `deadlineHour` (0–23) and `deadlineMinute` (0–59). Missing settings default to 21:00 India time. |
+
+Menu fields are `breakfast`, `lunch`, `snacks` and `dinner`. Each list accepts names or objects containing `name` and an optional boolean `available`. Defaults may include a `weekdays` object keyed by lowercase weekday names from Monday through Saturday. PUT replaces the document, so include all fields to retain.
+
+Sunday is closed. A dated menu overrides recurring defaults on other days. The first existing document wins in this order — `menus/default`, `defaultMenu/config`, then `dailyStaples/config`. An explicitly configured weekday takes precedence over the top-level lists even when empty. The standalone server updates all three default documents in one batch. Notification delivery for these new endpoints is deferred to the notification phase.
+
 ## Vercel deployment
 
 Configure server and frontend environment variables in Vercel before building. The Vercel handlers under `api/` depend on the packages in this directory's `package.json`. Both the handlers and Express use `server/core/userManager.js`.
