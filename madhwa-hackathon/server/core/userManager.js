@@ -13,7 +13,7 @@
 const admin = require('firebase-admin');
 const crypto = require('crypto');
 
-const FIREBASE_WEB_API_KEY = process.env.FIREBASE_WEB_API_KEY || process.env.VITE_FIREBASE_API_KEY || 'AIzaSyCR-a2dg3kGHV3tY8LA9B9_FVBx0fm41BI';
+const FIREBASE_WEB_API_KEY = process.env.FIREBASE_WEB_API_KEY || process.env.VITE_FIREBASE_API_KEY;
 
 /**
  * Generates a unique, cryptographically secure random password.
@@ -40,6 +40,7 @@ function generateSecureRandomPassword(length = 24) {
  * @returns {Promise<{ success: boolean }>}
  */
 async function sendFirebasePasswordResetEmail(email) {
+  if (!FIREBASE_WEB_API_KEY) throw new Error('Missing FIREBASE_WEB_API_KEY');
   const url = `https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${FIREBASE_WEB_API_KEY}`;
   const response = await fetch(url, {
     method: 'POST',
@@ -60,64 +61,6 @@ async function sendFirebasePasswordResetEmail(email) {
 }
 
 
-/**
- * Helper to verify that the caller is an admin or super admin.
- * Returns the caller UID and email on success.
- */
-const ADMIN_ROLES = ['admin', 'super_admin'];
-async function assertAdmin(idToken) {
-  if (!idToken || typeof idToken !== 'string') {
-    throw new AppError(401, 'unauthenticated', 'You must be signed in with a valid ID token.');
-  }
-
-  let decodedToken;
-  try {
-    decodedToken = await admin.auth().verifyIdToken(idToken);
-  } catch (err) {
-    console.error('ID Token verification failed:', err.message);
-    throw new AppError(401, 'unauthenticated', 'Invalid or expired authentication token.');
-  }
-
-  const uid = decodedToken.uid;
-  const doc = await admin.firestore().collection('users').doc(uid).get();
-  const role = doc.get('role');
-  if (!doc.exists || !ADMIN_ROLES.includes(role)) {
-    throw new AppError(403, 'permission-denied', 'Only admins can perform this action.');
-  }
-  return { uid, email: decodedToken.email || doc.get('email') };
-}
-
-/**
- * Helper to verify that the caller is an authenticated employee.
- * Returns the caller UID and email on success.
- */
-async function assertEmployee(idToken) {
-  if (!idToken || typeof idToken !== 'string') {
-    throw new AppError(401, 'unauthenticated', 'You must be signed in with a valid ID token.');
-  }
-
-  let decodedToken;
-  try {
-    decodedToken = await admin.auth().verifyIdToken(idToken);
-  } catch (err) {
-    console.error('ID Token verification failed:', err.message);
-    throw new AppError(401, 'unauthenticated', 'Invalid or expired authentication token.');
-  }
-
-  const uid = decodedToken.uid;
-  const doc = await admin.firestore().collection('users').doc(uid).get();
-  const role = doc.get('role');
-  if (!doc.exists || (role !== 'employee' && role !== 'student')) {
-    throw new AppError(403, 'permission-denied', 'Only employees can perform this action.');
-  }
-  return {
-    uid,
-    email: decodedToken.email || doc.get('email'),
-    name: doc.get('name') || decodedToken.name || decodedToken.email || 'Employee'
-  };
-}
-
-// Short-window event deduplication to prevent duplicate notifications
 const recentNotificationEvents = new Map();
 function isDuplicateEvent(key, windowMs = 10000) {
   if (!key) return false;
@@ -428,86 +371,38 @@ function initAdmin() {
       return admin.initializeApp({
         credential: admin.credential.cert(serviceAccount)
       });
-    } catch (err) {
-      console.error('Failed to parse FIREBASE_SERVICE_ACCOUNT_KEY:', err);
+    } catch {
+      throw new Error('Invalid FIREBASE_SERVICE_ACCOUNT_KEY');
     }
   }
 
-  // 2. Default application credentials (used by Google Cloud / Firebase Cloud Functions) or project ID fallback
-  const projectId = process.env.FIREBASE_PROJECT_ID || process.env.GCLOUD_PROJECT || 'karmicsolutions';
-  return admin.initializeApp({ projectId });
+  // Otherwise use application default credentials and the configured project.
+  const projectId = process.env.FIREBASE_PROJECT_ID || process.env.GCLOUD_PROJECT;
+  return admin.initializeApp(projectId ? { projectId } : undefined);
 }
 
 // Ensure initialization
 initAdmin();
 
 // Constants matching existing rules & schema
-const SUPER_ADMIN_ROLE = 'super_admin';
+const { AppError, firebaseIdentityProvider, authorize } = require('./identity');
+const authenticate = firebaseIdentityProvider(admin);
+const assertSuperAdmin = authorize(authenticate, 'accounts');
+const assertAdmin = authorize(authenticate, 'adminNotifications');
+const assertEmployee = authorize(authenticate, 'employeeNotifications');
 const ASSIGNABLE_ROLES = ['employee', 'admin'];
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/**
- * Standard Application Error with HTTP-compatible status code
- */
-class AppError extends Error {
-  constructor(status, code, message) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-}
-
-/**
- * Verifies the caller's Firebase ID token and validates that they possess
- * the `super_admin` role in Firestore.
- *
- * @param {string} idToken - Raw Firebase ID Token from Authorization header
- * @returns {Promise<{ uid: string, email: string }>} Authenticated caller details
- */
-async function assertSuperAdmin(idToken) {
-  if (!idToken || typeof idToken !== 'string') {
-    throw new AppError(401, 'unauthenticated', 'You must be signed in with a valid ID token.');
-  }
-
-  let decodedToken;
-  try {
-    decodedToken = await admin.auth().verifyIdToken(idToken);
-  } catch (err) {
-    console.error('ID Token verification failed:', err.message);
-    throw new AppError(401, 'unauthenticated', 'Invalid or expired authentication token.');
-  }
-
-  const callerUid = decodedToken.uid;
-  const callerDoc = await admin
-    .firestore()
-    .collection('users')
-    .doc(callerUid)
-    .get();
-
-  if (!callerDoc.exists || callerDoc.get('role') !== SUPER_ADMIN_ROLE) {
-    throw new AppError(
-      403,
-      'permission-denied',
-      'Forbidden: Only super admins can perform account management operations.'
-    );
-  }
-
-  return {
-    uid: callerUid,
-    email: decodedToken.email || callerDoc.get('email')
-  };
-}
 
 /**
  * Creates a new employee or admin user in Firebase Authentication and Firestore.
  * Performs automatic rollback if Firestore profile saving fails.
  *
- * @param {string} idToken - Caller's Firebase ID token
+ * @param {import('./identity').Identity} caller - Verified super admin
  * @param {Object} payload - { email, password, role, name, employeeId, department }
  * @returns {Promise<Object>} Created user details { uid, email, role, name, employeeId, department }
  */
-async function createUserAccountCore(idToken, payload = {}) {
-  const caller = await assertSuperAdmin(idToken);
+async function createUserAccountCore(caller, payload = {}) {
+  if (caller.role !== 'super_admin') throw new AppError(403, 'permission-denied', 'Super admin required.');
 
   const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
   const password = typeof payload.password === 'string' ? payload.password : '';
@@ -546,7 +441,7 @@ async function createUserAccountCore(idToken, payload = {}) {
     if (err.code === 'auth/invalid-password') {
       throw new AppError(400, 'invalid-argument', 'Password does not meet Firebase requirements.');
     }
-    console.error('admin.auth().createUser failed:', err);
+    console.error('admin.auth().createUser failed:', err?.code || 'unknown');
     throw new AppError(500, 'internal', 'Could not create authentication account.');
   }
 
@@ -569,9 +464,9 @@ async function createUserAccountCore(idToken, payload = {}) {
       .set(profileDoc);
   } catch (err) {
     // Transactional rollback: Clean up Auth account if Firestore write fails
-    console.error('Writing users doc failed. Rolling back created Auth account:', err);
+    console.error('Writing users doc failed. Rolling back created Auth account:', err?.code || 'unknown');
     await admin.auth().deleteUser(userRecord.uid).catch((rollbackErr) => {
-      console.error('Rollback deleteUser failed:', rollbackErr);
+      console.error('Rollback deleteUser failed:', rollbackErr?.code || 'unknown');
     });
     throw new AppError(500, 'internal', 'Could not save employee profile in Firestore.');
   }
@@ -595,12 +490,12 @@ async function createUserAccountCore(idToken, payload = {}) {
  *   2. Removes or soft-deletes the `users/{uid}` profile document.
  *   3. Preserves historical meal selections for attendance and audit reports.
  *
- * @param {string} idToken - Caller's Firebase ID token
+ * @param {import('./identity').Identity} caller - Verified super admin
  * @param {string} targetUid - UID of the employee to remove
  * @returns {Promise<Object>} Result { uid, deleted: true }
  */
-async function deleteUserAccountCore(idToken, targetUid) {
-  const caller = await assertSuperAdmin(idToken);
+async function deleteUserAccountCore(caller, targetUid) {
+  if (caller.role !== 'super_admin') throw new AppError(403, 'permission-denied', 'Super admin required.');
 
   const uid = typeof targetUid === 'string' ? targetUid.trim() : '';
   if (!uid) {
@@ -630,7 +525,7 @@ async function deleteUserAccountCore(idToken, targetUid) {
     await admin.auth().deleteUser(uid);
   } catch (err) {
     if (err.code !== 'auth/user-not-found') {
-      console.error('admin.auth().deleteUser failed:', err);
+      console.error('admin.auth().deleteUser failed:', err?.code || 'unknown');
       throw new AppError(500, 'internal', 'Failed to delete authentication account.');
     }
   }
@@ -657,13 +552,13 @@ async function deleteUserAccountCore(idToken, targetUid) {
  *   4. Validates required fields, email format, and unique employee ID / email.
  *   5. Preserves historical meal selections and working-mode records.
  *
- * @param {string} idToken - Caller's Firebase ID token
+ * @param {import('./identity').Identity} caller - Verified super admin
  * @param {string} targetUid - UID of the employee to edit
  * @param {Object} payload - { name, email, employeeId, department, role }
  * @returns {Promise<Object>} Result { uid, updated: true, message: string }
  */
-async function updateUserAccountCore(idToken, targetUid, payload = {}) {
-  const caller = await assertSuperAdmin(idToken);
+async function updateUserAccountCore(caller, targetUid, payload = {}) {
+  if (caller.role !== 'super_admin') throw new AppError(403, 'permission-denied', 'Super admin required.');
 
   const uid = typeof targetUid === 'string' ? targetUid.trim() : '';
   if (!uid) {
@@ -748,7 +643,7 @@ async function updateUserAccountCore(idToken, targetUid, payload = {}) {
         if (authErr.code === 'auth/email-already-exists') {
           throw new AppError(409, 'already-exists', 'An account with this email address already exists in Authentication.');
         }
-        console.error('admin.auth().updateUser failed:', authErr);
+        console.error('admin.auth().updateUser failed:', authErr?.code || 'unknown');
         throw new AppError(500, 'internal', 'Failed to update authentication account email.');
       }
     }
@@ -761,7 +656,7 @@ async function updateUserAccountCore(idToken, targetUid, payload = {}) {
         displayName: name.trim()
       });
     } catch (authErr) {
-      console.warn('Could not update Auth displayName:', authErr.message);
+      console.warn('Could not update Auth displayName:', authErr?.code || 'unknown');
     }
   }
 
@@ -784,10 +679,10 @@ async function updateUserAccountCore(idToken, targetUid, payload = {}) {
       try {
         await admin.auth().updateUser(uid, { email: originalEmail });
       } catch (rollbackErr) {
-        console.error('Failed to rollback Auth email after Firestore failure:', rollbackErr);
+        console.error('Failed to rollback Auth email after Firestore failure:', rollbackErr?.code || 'unknown');
       }
     }
-    console.error('userRef.update failed:', dbErr);
+    console.error('userRef.update failed:', dbErr?.code || 'unknown');
     throw new AppError(500, 'internal', 'Failed to update employee profile in database.');
   }
 
@@ -802,12 +697,12 @@ async function updateUserAccountCore(idToken, targetUid, payload = {}) {
  * Bulk-creates multiple employee accounts in Firebase Auth + Firestore.
  * Handles partial failures safely with individual rollbacks.
  *
- * @param {string} idToken - Caller's Firebase ID token
+ * @param {import('./identity').Identity} caller - Verified super admin
  * @param {Array<Object>} employees - Array of employee payloads { name, email, employeeId, department, password }
  * @returns {Promise<Object>} { succeeded, failed, total, details }
  */
-async function bulkCreateUserAccountsCore(idToken, employees = []) {
-  const caller = await assertSuperAdmin(idToken);
+async function bulkCreateUserAccountsCore(caller, employees = []) {
+  if (caller.role !== 'super_admin') throw new AppError(403, 'permission-denied', 'Super admin required.');
 
   if (!Array.isArray(employees) || employees.length === 0) {
     throw new AppError(400, 'invalid-argument', 'An array of employee records is required.');
@@ -941,8 +836,8 @@ async function bulkCreateUserAccountsCore(idToken, employees = []) {
         emailsSent++;
       } catch (eErr) {
         emailSent = false;
-        emailError = eErr.message;
-        console.warn(`[bulkCreate] Account created for ${email}, but setup email delivery failed:`, eErr.message);
+        emailError = 'Check email configuration and retry.';
+        console.warn('[bulkCreate] Setup email delivery failed:', eErr?.code || 'unknown');
       }
 
       details.push({
@@ -960,11 +855,11 @@ async function bulkCreateUserAccountsCore(idToken, employees = []) {
     } catch (err) {
       if (userRecord?.uid) {
         await admin.auth().deleteUser(userRecord.uid).catch((rbErr) => {
-          console.error('Rollback deleteUser failed during bulk insertion:', rbErr.message);
+          console.error('Rollback deleteUser failed during bulk insertion:', rbErr?.code || 'unknown');
         });
       }
       failed++;
-      let errorMsg = err.message || 'Failed to create account.';
+      let errorMsg = 'Failed to create account.';
       if (err.code === 'auth/email-already-exists') {
         errorMsg = 'An account with this email already exists in Authentication.';
         existingEmails.add(email);
@@ -993,6 +888,7 @@ async function bulkCreateUserAccountsCore(idToken, employees = []) {
 module.exports = {
   admin,
   AppError,
+  authenticate,
   assertSuperAdmin,
   createUserAccountCore,
   deleteUserAccountCore,

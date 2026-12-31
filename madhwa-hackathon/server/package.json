@@ -1,16 +1,31 @@
 {
-  "name": "karmic-canteen-dev-server",
+  "name": "karmic-canteen-server",
   "version": "1.0.0",
-  "description": "Local development API server for Karmic Canteen",
-  "main": "devServer.js",
+  "description": "Standalone Karmic Canteen HTTP API",
+  "main": "dist/src/app.js",
   "scripts": {
-    "start": "node devServer.js",
-    "dev": "node devServer.js"
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "dev": "npm run build && node dist/src/server.js",
+    "start": "node dist/src/server.js",
+    "test": "npm run build && node --test tests/*.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
     "dotenv": "^16.6.1",
     "express": "^4.21.2",
-    "firebase-admin": "^13.1.0"
+    "firebase-admin": "^13.1.0",
+    "helmet": "^8.3.1"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^4.17.25",
+    "@types/node": "^22.20.8",
+    "supertest": "^7.3.2",
+    "typescript": "^5.9.3"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.12"
   }
 }

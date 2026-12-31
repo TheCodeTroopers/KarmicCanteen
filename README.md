@@ -15,13 +15,34 @@ The web app reads the role from `users/{uid}`. Each booking in `mealSelections/{
 
 See the [setup guide](madhwa-hackathon/README.md) for local development and deployment.
 
+## Backend migration
+
+Development continues on `backend/overhaul`. Vercel remains the production host. The standalone API has been tested locally with Firebase. Deployment to a company staging server is pending.
+
+| Phase | Progress |
+| --- | --- |
+| 1. Server foundation | Express and TypeScript startup, configuration validation, health and readiness checks, request logging, graceful shutdown and compatibility with the eight original POST routes |
+| 2. Identity and access | Shared Firebase token verification, role checks, revoked and disabled account handling, and the `/api/v1/auth/me` and `/api/v1/auth/session` endpoints |
+
+**Next milestone** — Phase 3 adds a super admin user directory, account operations under `/api/v1/users`, validation, audit records and tests for partial failures. Keep the existing React routes and Vercel handlers working during migration.
+
+### Resuming development
+
+1. Check `git status -sb` and `git log -3 --oneline`. Keep any unfinished work on the same branch.
+2. Follow the [setup guide](madhwa-hackathon/README.md). Run `npm ci` on a fresh checkout and `npm test` in `madhwa-hackathon/server`. Tests use simulated Firebase services.
+3. Use an isolated staging project for account mutations. Verify the Firebase project, server credentials and password setup email key before switching traffic.
+
+Firestore still serves the browser directly for bookings, menus and reports. Keep the existing access rules in place until the corresponding API and browser migrations are verified. LDAP and database replacement remain deferred.
+
 ## Repository layout
 
 All application paths below are relative to `madhwa-hackathon/`.
 
 - `frontend/` contains the React/Vite PWA and the FCM service worker.
-- `api/` contains Vercel endpoints for user management and notifications.
-- `server/` contains the local Express API and shared Firebase Admin SDK logic.
+- `api/` contains Vercel endpoints for identity, user management and notifications.
+- `server/src/` contains the standalone Express application, middleware and TypeScript startup code.
+- `server/core/` contains Firebase Admin SDK logic shared by Express and Vercel.
+- `server/tests/` contains API contract and authorization tests.
 - `firebase.json` selects `firestore.rules` and the callable functions in `functions/`.
 
 On-premises hosting and LDAP sign-in are future requirements.

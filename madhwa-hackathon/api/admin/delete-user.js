@@ -13,7 +13,7 @@
 
 'use strict';
 
-const { deleteUserAccountCore, AppError } = require('../../server/core/userManager');
+const { deleteUserAccountCore, assertSuperAdmin, AppError } = require('../../server/core/userManager');
 
 // Allowed origins for CORS — add your production Vercel domain here
 const ALLOWED_ORIGINS = [
@@ -83,7 +83,8 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const result = await deleteUserAccountCore(idToken, uid.trim());
+    const caller = await assertSuperAdmin(idToken);
+    const result = await deleteUserAccountCore(caller, uid.trim());
 
     return res.status(200).json({
       success: true,
@@ -100,7 +101,7 @@ module.exports = async function handler(req, res) {
         'not-found': 404,
         internal: 500,
       };
-      const status = statusMap[err.code] || 500;
+      const status = statusMap[err.code] || err.status || 500;
       return res.status(status).json({
         code: err.code,
         message: err.message,

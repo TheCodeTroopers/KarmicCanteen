@@ -28,8 +28,56 @@ npm run dev
 
 The frontend defaults to http://localhost:5001 for the local API and same-origin `/api` endpoints in production. Set `VITE_ADMIN_API_URL` to override the base URL. Run `npm run lint` and `npm run build` in `frontend/` to check the web app.
 
-## Deployment
+## Standalone API deployment
+
+The Express API and Vercel handlers share the user management and notification logic. To build and test the standalone API, run these commands from this directory.
+
+~~~sh
+cd server
+npm ci
+npm test
+npm run build
+~~~
+
+The build compiles TypeScript and copies the shared JavaScript core into `dist/`. For a separate runtime host, ship `server/dist/`, `server/package.json` and `server/package-lock.json` together. Install runtime dependencies with `npm ci --omit=dev` and start with `npm start`. For development, `npm run dev` builds before starting.
+
+Set the following variables in the service environment. See [server/.env.example](server/.env.example) for local configuration.
+
+| Variable | Purpose |
+| --- | --- |
+| `NODE_ENV` | Set to `production` on the deployment host to enforce production configuration. |
+| `HOST`, `PORT` | Default to `127.0.0.1` and `5001`. Keep the process behind a reverse proxy. |
+| `FIREBASE_SERVICE_ACCOUNT_KEY` | Service account JSON or base64. Alternatively configure application default credentials with `FIREBASE_PROJECT_ID`. |
+| `FIREBASE_WEB_API_KEY` | Required for password setup email delivery. `VITE_FIREBASE_API_KEY` is also accepted. Development can read this public key from the adjacent frontend environment file. |
+| `CORS_ORIGINS` | Optional comma-separated list of exact browser origins without trailing slashes. Production defaults to same-origin access. |
+
+Serve `frontend/dist/` on HTTPS and forward `/api/` to Express without stripping the path. Route other page requests to the SPA. Leave `VITE_ADMIN_API_URL` unset for same-origin use. The frontend still accesses Firebase directly for authentication, Firestore and messaging.
+
+- `GET /api/health` and `GET /api/v1/health` check the running process.
+- `GET /api/v1/ready` checks Firestore access by reading `settings/deadline`. The document may be absent. Successful probes are cached for 15 seconds. A failed probe or a three-second timeout returns HTTP 503.
+- The eight existing POST paths are unchanged. Logs include a request ID, route, status and duration. Test notifications are limited per user within each server process.
+- Send SIGTERM or SIGINT to stop accepting requests and release Firebase resources. Allow at least 15 seconds for shutdown.
+
+The test suite uses simulated services and compares the Express endpoints with the Vercel handlers. Before switching traffic, verify credentials and all three roles on a staging host. Keep the previous deployment available for rollback.
+
+## Authentication and permissions
+
+Firebase Authentication handles sign-in. Send the current Firebase ID token as `Authorization: Bearer <token>` to protected API endpoints. Express and the Vercel handlers use the same Firebase verification and role policy. Verification checks account disablement and token revocation, then reads the current `users/{uid}` document. The service account needs Firebase Auth user lookup and Firestore profile read access.
+
+| Endpoint or operation | Allowed roles |
+| --- | --- |
+| `GET /api/v1/auth/me` returns the caller's UID, email, name and role | Employee, admin, super admin |
+| `GET /api/v1/auth/session` returns `{"success":true,"data":{"valid":true}}` | Employee, admin, super admin |
+| Account creation, bulk import, updates and deletion | Super admin |
+| Admin notification tests and events | Admin, super admin |
+| Employee notification tests and events | Employee |
+
+The legacy `student` role maps to `employee`. Missing or unrecognized roles return HTTP 403. A missing, malformed, expired or revoked token or a disabled account returns HTTP 401. The identity endpoints do not create a separate server session. The React app still uses Firebase directly for sign-in and Firestore operations.
+
+## Vercel deployment
 
 Configure server and frontend environment variables in Vercel before building. The Vercel handlers under `api/` depend on the packages in this directory's `package.json`. Both the handlers and Express use `server/core/userManager.js`.
+
+The shared core no longer supplies a hardcoded Firebase project or web key. Confirm the Vercel server environment has the correct credentials and `FIREBASE_WEB_API_KEY` or `VITE_FIREBASE_API_KEY` before deploying. Never put service account credentials in a browser variable.
 
 Changes to `firestore.rules` require a separate Firebase deployment. Verify the selected Firebase project before deploying. The emulator script `integration-test.js` references the cancellation callable in `functions/`. Web booking and cancellation write to Firestore directly.
