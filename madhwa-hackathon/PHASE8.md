@@ -1,13 +1,13 @@
 # Phase 8 resume guide
 
-**Resume at 8D** on `backend/overhaul`. Run `git status -sb` and `git log -3 --oneline` first. Preserve any unfinished edits. Each row is a separately tested local checkpoint for Phase 8 only. Update this file in the same commit as the feature. Use the first pending row after an interruption. Keep Phase 9 on hold until the final verification row passes.
+**Resume at 8E** on `backend/overhaul`. Run `git status -sb` and `git log -3 --oneline` first. Preserve any unfinished edits. Each row is a separately tested local checkpoint for Phase 8 only. Update this file in the same commit as the feature. Use the first pending row after an interruption. Keep Phase 9 on hold until the final verification row passes.
 
 | Module | Work and switch suffix | Status |
 | --- | --- | --- |
 | 8A | Shared API client, switches and existing Vercel request adapters | Verified locally |
 | 8B | Dashboard totals — `ANALYTICS` | Verified locally |
 | 8C | Employee participation and exports — `PARTICIPATION` | Verified locally |
-| 8D | Saved reports, generation and CSV — `REPORTS` | Pending |
+| 8D | Saved reports, generation and CSV — `REPORTS` | Verified locally |
 | 8E | Admin and employee announcements — `ANNOUNCEMENTS` | Pending |
 | 8F | FCM devices, logout and test pushes — `DEVICES` | Pending |
 | 8G | Account directory and mutations — `USERS` | Pending |
@@ -44,5 +44,7 @@ From `madhwa-hackathon/frontend` run `node --test tests/*.test.mjs`, `npm run li
 - 8B Chrome with fixtures showed identical totals and separate data paths on load and refresh. Polling cancellation and reconnect tests passed.
 
 - 8C Chrome fixtures matched summary counts and Excel preview rows for chosen, cancelled and missing submissions in both modes. Verify actual file downloads in staging.
+
+- 8D Chrome fixtures verified a single write per generation in both modes and matching meal and item totals in the CSV blob. API history reads ascending pages to show the newest five.
 
 To resume, ask to continue Phase 8 from the first pending module in `madhwa-hackathon/PHASE8.md` on the same branch.

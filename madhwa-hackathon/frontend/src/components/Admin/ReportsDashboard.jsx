@@ -2,6 +2,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { collection, getDocs, doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { api, apiEnabled } from '../../utils/api';
 import { getLocalDateString, resolveDefaultMenuForDate } from '../../utils/dateUtils';
 import {
   isCancelledSelection,
@@ -87,6 +88,20 @@ const loadDefaultMenuDoc = async () => {
   return null;
 };
 
+const backend = apiEnabled('REPORTS');
+
+async function recentReports(signal) {
+  let after;
+  let recent = [];
+  do {
+    const page = await api('/reports?limit=100' + (after ? '&after=' + encodeURIComponent(after) : ''), { signal });
+    recent = recent.concat(page.reports).slice(-5);
+    if (page.nextAfter && page.nextAfter <= (after || '')) throw new Error('Invalid report cursor.');
+    after = page.nextAfter;
+  } while (after);
+  return recent.reverse();
+}
+
 const ReportsDashboard = () => {
   const [selectedDate, setSelectedDate] = useState('');
   const [report, setReport] = useState(null);
@@ -97,21 +112,26 @@ const ReportsDashboard = () => {
   const PARTICIPANTS_PER_PAGE = 20;
   const [menu, setMenu] = useState(null);
   const [isDefaultMenu, setIsDefaultMenu] = useState(false);
-  const itemCounts = useMemo(() => countItemsByMeal(report?.participants, menu), [report, menu]);
+  const itemCounts = useMemo(() => report?.itemCounts ?? countItemsByMeal(report?.participants, menu), [report, menu]);
 
   useEffect(() => {
     // Set tomorrow as default (since employees select for tomorrow)
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
    setSelectedDate(getLocalDateString(tomorrow));
-    fetchAllReports();
+    const controller = new AbortController();
+    fetchAllReports(controller.signal);
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     const loadReportForDate = async (date) => {
       if (!date) {
         setReport(null);
         setMenu(null);
+        setLoading(false);
         return;
       }
 
@@ -123,9 +143,25 @@ const ReportsDashboard = () => {
         setMenu(null);
         setIsDefaultMenu(false);
 
+        if (backend) {
+          const [saved, resolved] = await Promise.all([
+            api('/reports/' + date, { signal }).catch(error => {
+              if (error.status === 404 && error.code === 'not-found') return null;
+              throw error;
+            }),
+            api('/menus/' + date, { signal })
+          ]);
+          if (signal.aborted) return;
+          setReport(saved);
+          setMenu(resolved.menu);
+          setIsDefaultMenu(['weekday', 'legacy'].includes(resolved.source));
+          return;
+        }
+
         // Load report if it exists
         const reportRef = doc(db, 'reports', date);
         const reportSnap = await getDoc(reportRef);
+        if (signal.aborted) return;
 
         if (reportSnap.exists()) {
           setReport(reportSnap.data());
@@ -135,11 +171,12 @@ const ReportsDashboard = () => {
         try {
           const menuRef = doc(db, 'menus', date);
           const menuSnap = await getDoc(menuRef);
+          if (signal.aborted) return;
           if (menuSnap.exists()) {
             setMenu(menuSnap.data());
           } else {
             const defaultMenu = resolveDefaultMenuForDate(await loadDefaultMenuDoc(), date);
-            if (defaultMenu) {
+            if (!signal.aborted && defaultMenu) {
               setMenu(defaultMenu);
               setIsDefaultMenu(true);
             }
@@ -149,21 +186,26 @@ const ReportsDashboard = () => {
           // Continue without menu data
         }
       } catch (error) {
+        if (signal.aborted) return;
         console.error('Error loading report:', error);
         showMessage('error', 'Failed to load report');
       } finally {
-        setLoading(false);
+        if (!signal.aborted) setLoading(false);
       }
     };
 
     setCurrentPage(1);
-    if (selectedDate) {
-      loadReportForDate(selectedDate);
-    }
+    loadReportForDate(selectedDate);
+    return () => controller.abort();
   }, [selectedDate]);
 
-  const fetchAllReports = async () => {
+  const fetchAllReports = async (signal) => {
     try {
+      if (backend) {
+        const recent = await recentReports(signal);
+        if (!signal?.aborted) setAllReports(recent);
+        return;
+      }
       const reportsRef = collection(db, 'reports');
       const snapshot = await getDocs(reportsRef);
       const reports = snapshot.docs.map(doc => ({
@@ -172,7 +214,7 @@ const ReportsDashboard = () => {
       }));
       setAllReports(reports.sort((a, b) => b.date.localeCompare(a.date)));
     } catch (error) {
-      console.error('Error fetching reports:', error);
+      if (!signal?.aborted) console.error('Error fetching reports:', error);
     }
   };
 
@@ -185,6 +227,15 @@ const ReportsDashboard = () => {
     try {
       setLoading(true);
       
+      if (backend) {
+        const saved = await api('/reports/' + selectedDate + '/generate', { method: 'POST', timeout: 60000 });
+        setReport(saved);
+        setCurrentPage(1);
+        showMessage('success', saved.hasData ? 'Report generated successfully!' : 'No meal selections found for this date.');
+        fetchAllReports();
+        return;
+      }
+
       // Initialize counts and participants
       const counts = { breakfast: 0, lunch: 0, snacks: 0, dinner: 0 };
       const participants = [];
@@ -370,6 +421,7 @@ const goToPreviousPage = () => {
           <label><Calendar size={16} className="inline-icon" />Select Date</label>
           <input
             type="date"
+            disabled={backend && loading}
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
           />
@@ -382,7 +434,7 @@ const goToPreviousPage = () => {
           <button
             className="btn btn-primary"
             onClick={generateReport}
-            disabled={loading}
+            disabled={loading || !selectedDate}
           >
             {loading ? 'Generating...' : <><RefreshCw size={16} className="inline-icon" />Generate Report</>}
           </button>
@@ -574,7 +626,7 @@ const goToPreviousPage = () => {
               <div 
                 key={r.date} 
                 className="report-card-small"
-                onClick={() => setSelectedDate(r.date)}
+                onClick={() => { if (!backend || !loading) setSelectedDate(r.date); }}
               >
                 <div className="report-date">
                   <strong>{formatDate(r.date)}</strong>
