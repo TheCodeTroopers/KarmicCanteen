@@ -4,6 +4,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { collection, getDocs, query, where, orderBy, limit } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { api, apiEnabled } from '../../utils/api';
+import { pollApi } from '../../utils/pollApi';
 import { Bell, Megaphone, X, BellRing } from 'lucide-react';
 import './NotificationsPanel.css';
 
@@ -46,6 +48,19 @@ const NotificationsPanel = ({
   const wrapRef = useRef(null);
 
   useEffect(() => {
+    if (apiEnabled('ANNOUNCEMENTS')) {
+      return pollApi({
+        interval: 60000,
+        read: signal => api('/announcements', { signal }),
+        onData(rows) {
+          const cutoff = new Date();
+          cutoff.setDate(cutoff.getDate() - MAX_AGE_DAYS);
+          const since = cutoff.toISOString();
+          setAnnouncements(rows.filter(row => row.timestamp >= since).slice(0, MAX_ANNOUNCEMENTS));
+        },
+        onError: error => console.error('Error fetching announcements:', error)
+      }).stop;
+    }
     const fetchAnnouncements = async () => {
       try {
         const cutoff = new Date();

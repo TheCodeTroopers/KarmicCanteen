@@ -1,8 +1,11 @@
 import { useState, useEffect } from 'react';
 import { collection, addDoc, getDocs, deleteDoc, doc, query, orderBy, limit } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { api, apiEnabled } from '../../utils/api';
 import { Megaphone, PenLine, Send, Info, History, Trash2, Calendar, CheckCircle2, AlertTriangle } from 'lucide-react';
 import './FestivalAnnouncements.css';
+
+const backend = apiEnabled('ANNOUNCEMENTS');
 
 const FestivalAnnouncements = () => {
   const [title, setTitle] = useState('');
@@ -17,6 +20,11 @@ const FestivalAnnouncements = () => {
 
   const fetchAnnouncements = async () => {
     try {
+      if (backend) {
+        const list = await api('/announcements');
+        setAnnouncements(list.slice(0, 10));
+        return;
+      }
       const announcementsRef = collection(db, 'announcements');
       const q = query(announcementsRef, orderBy('timestamp', 'desc'), limit(10));
       const snapshot = await getDocs(q);
@@ -39,18 +47,17 @@ const FestivalAnnouncements = () => {
     try {
       setLoading(true);
       
-      // Save announcement to Firestore
-      const announcementData = {
-        title: title.trim(),
-        message: message.trim(),
-        timestamp: new Date().toISOString(),
-        sentBy: 'admin'
-      };
+      const body = { title: title.trim(), message: message.trim() };
+      if (backend) {
+        await api('/announcements', { method: 'POST', body, timeout: 60000 });
+      } else {
+        await addDoc(collection(db, 'announcements'), {
+          ...body, timestamp: new Date().toISOString(), sentBy: 'admin'
+        });
+      }
 
-      await addDoc(collection(db, 'announcements'), announcementData);
-
-      // Send browser notification to all users (they'll receive it if they have the app open)
-      if ('Notification' in window && Notification.permission === 'granted') {
+      // The legacy UI shows a local confirmation. Express handles push delivery itself.
+      if (!backend && 'Notification' in window && Notification.permission === 'granted') {
         new Notification('🎉 ' + title, {
           body: message,
           icon: '/icons/pwa-192x192.png',
@@ -65,7 +72,7 @@ const FestivalAnnouncements = () => {
       fetchAnnouncements();
     } catch (error) {
       console.error('Error sending announcement:', error);
-      showMessage('error', 'Failed to send announcement');
+      showMessage('error', backend ? error.message : 'Failed to send announcement');
     } finally {
       setLoading(false);
     }
@@ -77,7 +84,8 @@ const FestivalAnnouncements = () => {
     }
 
     try {
-      await deleteDoc(doc(db, 'announcements', id));
+      if (backend) await api('/announcements/' + encodeURIComponent(id), { method: 'DELETE' });
+      else await deleteDoc(doc(db, 'announcements', id));
       showMessage('success', 'Announcement deleted');
       fetchAnnouncements();
     } catch (error) {
