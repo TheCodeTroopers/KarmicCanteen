@@ -124,7 +124,7 @@ Development continues on `backend/overhaul`. Vercel remains the production host.
 
 See the [reports API guide](madhwa-hackathon/README.md#standalone-reports-and-analytics-api) for the role matrix, emulator test and steps to reconcile the same meal date across all views. Verify with staging data before switching the React screens.
 
-**Next milestone** — Phase 8 integrates React with the standalone API feature by feature. Follow the [notification guide](madhwa-hackathon/README.md#standalone-notifications-and-announcements-api) to avoid duplicate sends when moving writes. Verify live updates, offline behavior and account switching before tightening Firestore rules.
+**Phase 8 in progress** — Use the [module checkpoints and resume guide](madhwa-hackathon/PHASE8.md) to continue on the same branch. `VITE_USE_BACKEND_API=false` preserves the existing deployment by default. Each integrated feature has a separate override. Keep Firestore rules unchanged until staging checks pass.
 
 ### Resuming development
 
