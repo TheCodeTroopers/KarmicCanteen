@@ -1,7 +1,7 @@
 // src/components/Employee/NotificationsPanel.jsx
 // Bell button with a small dropdown holding canteen announcements and the
 // "turn on notifications" prompt, so they don't crowd the main page.
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { collection, getDocs, query, where, orderBy, limit } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { Bell, Megaphone, X, BellRing } from 'lucide-react';

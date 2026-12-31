@@ -1,7 +1,7 @@
 // src/components/Auth/Login.jsx
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { sendPasswordResetEmail } from 'firebase/auth';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { auth } from '../../firebase/config';
 import { Eye, EyeOff } from 'lucide-react';
 import './Login.css';

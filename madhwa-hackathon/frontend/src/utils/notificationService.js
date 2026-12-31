@@ -332,8 +332,8 @@ class NotificationService {
     }
 
     const defaultOptions = {
-      icon: '/vite.svg',
-      badge: '/vite.svg',
+      icon: '/icons/pwa-192x192.png',
+      badge: '/icons/pwa-192x192.png',
       vibrate: [200, 100, 200],
       requireInteraction: false,
       ...options,
@@ -353,21 +353,9 @@ class NotificationService {
   }
 
   /**
-   * Check if user is working from office.
-   */
-  isWorkingFromOffice() {
-    return true;
-  }
-
-  /**
    * Show morning reminder notification.
    */
   showMorningReminder(hasMenu = true) {
-    if (!this.isWorkingFromOffice()) {
-      console.log('Notification skipped: User is not working from office');
-      return null;
-    }
-
     const title = '🍽️ Karmic Canteen Reminder';
 
     const body = hasMenu
@@ -377,7 +365,7 @@ class NotificationService {
     return this.showNotification(title, {
       body,
       tag: 'morning-reminder',
-      icon: '/vite.svg',
+      icon: '/icons/pwa-192x192.png',
       requireInteraction: true,
       actions: [
         { action: 'view', title: 'View Menu' },
@@ -416,7 +404,7 @@ class NotificationService {
     return this.showNotification(title, {
       body,
       tag: 'meal-confirmation',
-      icon: '/vite.svg',
+      icon: '/icons/pwa-192x192.png',
       requireInteraction: false,
     });
   }
@@ -425,15 +413,10 @@ class NotificationService {
    * Show deadline warning notification.
    */
   showDeadlineWarning(timeRemaining) {
-    if (!this.isWorkingFromOffice()) {
-      console.log('Notification skipped: User is not working from office');
-      return null;
-    }
-
     return this.showNotification('⏰ Deadline Approaching!', {
       body: `Only ${timeRemaining} left to select your meals for tomorrow. Don't miss out!`,
       tag: 'deadline-warning',
-      icon: '/vite.svg',
+      icon: '/icons/pwa-192x192.png',
       requireInteraction: true,
     });
   }
@@ -468,73 +451,6 @@ class NotificationService {
       callback();
       this.scheduleMorningReminder(callback);
     }, timeUntilReminder);
-  }
-
-  /**
-   * Check if it's time for morning reminder.
-   */
-  shouldShowMorningReminder() {
-    const now = new Date();
-
-    return now.getHours() === this.reminderTime.hour
-      && now.getMinutes() === this.reminderTime.minute;
-  }
-
-  /**
-   * Calculate time until next reminder.
-   */
-  getTimeUntilNextReminder() {
-    const now = new Date();
-    const scheduledTime = new Date();
-
-    scheduledTime.setHours(
-      this.reminderTime.hour,
-      this.reminderTime.minute,
-      0,
-      0
-    );
-
-    if (now > scheduledTime) {
-      scheduledTime.setDate(scheduledTime.getDate() + 1);
-    }
-
-    const diff = scheduledTime - now;
-    const hours = Math.floor(diff / (1000 * 60 * 60));
-    const minutes = Math.floor(
-      (diff % (1000 * 60 * 60)) / (1000 * 60)
-    );
-
-    return { hours, minutes, totalMs: diff };
-  }
-
-  /**
-   * Save notification preferences to localStorage.
-   */
-  savePreferences(preferences) {
-    localStorage.setItem(
-      'notificationPreferences',
-      JSON.stringify(preferences)
-    );
-  }
-
-  /**
-   * Load notification preferences from localStorage.
-   */
-  loadPreferences() {
-    const saved = localStorage.getItem('notificationPreferences');
-
-    return saved ? JSON.parse(saved) : {
-      morningReminder: true,
-      confirmationNotification: true,
-      deadlineWarning: true,
-    };
-  }
-
-  /**
-   * Clear all scheduled notifications.
-   */
-  clearScheduledNotifications(timeoutIds = []) {
-    timeoutIds.forEach((id) => clearTimeout(id));
   }
 }
 

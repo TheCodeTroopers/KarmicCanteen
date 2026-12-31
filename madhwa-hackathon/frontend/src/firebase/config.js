@@ -1,7 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
-import { getFunctions } from 'firebase/functions';
 import { getAnalytics } from 'firebase/analytics';
 import { getMessaging, isSupported } from 'firebase/messaging';
 
@@ -17,14 +16,12 @@ export const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 
-export { app };
 export const auth = getAuth(app);
 export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({
     tabManager: persistentMultipleTabManager()
   })
 });
-export const functions = getFunctions(app);
 export const analytics = typeof window !== 'undefined' && firebaseConfig.projectId ? getAnalytics(app) : null;
 
 let messagingPromise = null;

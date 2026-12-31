@@ -1,11 +1,17 @@
 // src/components/Admin/AnalyticsDashboard.jsx
-import React, { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { getLocalDateString } from '../../utils/dateUtils';
 import { isMealActive } from '../../utils/mealSelectionUtils';
 import { RefreshCw, Users, CheckCircle2, Utensils, Coffee, Soup, Cookie, ChefHat } from 'lucide-react';
 import './AnalyticsDashboard.css';
+
+const getTomorrowDate = () => {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  return getLocalDateString(tomorrow);
+};
 
 const AnalyticsDashboard = () => {
   const [analytics, setAnalytics] = useState({
@@ -21,20 +27,7 @@ const AnalyticsDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState(new Date());
 
-  useEffect(() => {
-    fetchAnalytics();
-    // Refresh every 5 minutes
-    const interval = setInterval(fetchAnalytics, 300000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const getTomorrowDate = () => {
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    return getLocalDateString(tomorrow);
-  };
-
-  const fetchAnalytics = async () => {
+  const fetchAnalytics = useCallback(async () => {
     try {
       setLoading(true);
       const tomorrow = getTomorrowDate();
@@ -104,7 +97,14 @@ const AnalyticsDashboard = () => {
       console.error('Error fetching analytics:', error);
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    fetchAnalytics();
+    // Refresh every 5 minutes
+    const interval = setInterval(fetchAnalytics, 300000);
+    return () => clearInterval(interval);
+  }, [fetchAnalytics]);
 
   const formatTime = (date) => {
     return date.toLocaleTimeString('en-US', { 

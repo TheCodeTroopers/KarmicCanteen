@@ -3,10 +3,10 @@
 // 26 Jan). Sundays are skipped as the weekly holiday, dates whose booking has
 // closed are skipped, and days already booked are kept unless the employee
 // chooses to change them. Each day is saved as its own booking.
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { doc, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { cacheDocument, docCacheKey, getDocWithCache } from '../../utils/indexedDbCache';
 import { parseLocalDate } from '../../utils/dateUtils';
 import { buildBookingPayload, createEmptyMealChoices } from '../../utils/mealSelectionUtils';

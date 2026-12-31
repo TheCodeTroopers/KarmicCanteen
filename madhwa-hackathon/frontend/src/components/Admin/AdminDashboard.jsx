@@ -1,7 +1,7 @@
 // src/components/Admin/AdminDashboard.jsx
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom';
-import { Settings, BarChart3, UtensilsCrossed, TrendingUp, Cpu, Megaphone, Settings2, Coffee, Users, Bell } from 'lucide-react';
+import { Settings, BarChart3, UtensilsCrossed, TrendingUp, Megaphone, Settings2, Coffee, Users, Bell } from 'lucide-react';
 import notificationService from '../../utils/notificationService';
 import AnalyticsDashboard from './AnalyticsDashboard';
 import MenuManager from './MenuManager';
@@ -18,28 +18,28 @@ const AdminDashboard = () => {
   );
   const [pushAlert, setPushAlert] = useState('');
 
-  // Register admin FCM token only when permission is granted.
-  // This helper ensures the token registration runs after the service worker is ready
-  // and provides detailed logging for troubleshooting.
-  const registerAdminFcmIfAllowed = async () => {
-    if (notificationPermission !== 'granted') {
-      console.info('Admin notification permission not granted; skipping FCM registration.');
-      return;
-    }
-    try {
-      // Ensure the service worker is ready before token retrieval
-      const swReady = await navigator.serviceWorker.ready;
-      console.debug('ServiceWorker ready for admin FCM:', swReady.scope);
-      await notificationService.registerFcmToken();
-    } catch (err) {
-      console.error('Admin FCM token registration failed:', {
-        code: err?.code || 'unknown',
-        message: err?.message || String(err),
-      });
-    }
-  };
-
   useEffect(() => {
+    // Register admin FCM token only when permission is granted.
+    // This helper ensures the token registration runs after the service worker is ready
+    // and provides detailed logging for troubleshooting.
+    const registerAdminFcmIfAllowed = async () => {
+      if (notificationPermission !== 'granted') {
+        console.info('Admin notification permission not granted; skipping FCM registration.');
+        return;
+      }
+      try {
+        // Ensure the service worker is ready before token retrieval
+        const swReady = await navigator.serviceWorker.ready;
+        console.debug('ServiceWorker ready for admin FCM:', swReady.scope);
+        await notificationService.registerFcmToken();
+      } catch (err) {
+        console.error('Admin FCM token registration failed:', {
+          code: err?.code || 'unknown',
+          message: err?.message || String(err),
+        });
+      }
+    };
+
     // Run registration when component mounts or permission changes
     registerAdminFcmIfAllowed();
 
@@ -177,11 +177,11 @@ const AdminDashboard = () => {
           <Route path="analytics" element={<AnalyticsDashboard />} />
           <Route path="menu" element={<MenuManager />} />
           <Route path="default-menu" element={<DefaultMenuManager />} />
-          <Route path="staples" element={<DefaultMenuManager />} />
           <Route path="reports" element={<ReportsDashboard />} />
           <Route path="meal-participation" element={<MealParticipationReport />} />
           <Route path="announcements" element={<FestivalAnnouncements />} />
           <Route path="settings" element={<AdminSettings />} />
+          <Route path="*" element={<Navigate to="/admin/analytics" replace />} />
         </Routes>
       </div>
     </div>

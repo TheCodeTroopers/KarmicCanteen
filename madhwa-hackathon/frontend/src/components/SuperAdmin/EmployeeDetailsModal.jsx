@@ -1,5 +1,4 @@
 // src/components/SuperAdmin/EmployeeDetailsModal.jsx
-import React from 'react';
 import { X, User, Mail, IdCard, Building, Calendar, Shield, Clock, Edit3 } from 'lucide-react';
 
 const EmployeeDetailsModal = ({ isOpen, employee, onClose, onEdit }) => {

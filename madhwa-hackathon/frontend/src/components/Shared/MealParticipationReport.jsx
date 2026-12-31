@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CalendarDays,
   CheckCircle2,
@@ -254,7 +254,7 @@ const MealParticipationReport = () => {
 
   // Export data is based on the complete employee directory for the
   // selected date, not the current on-screen search/filter.
-  const getEmployeeMealStatus = (employee, meal) => {
+  const getEmployeeMealStatus = useCallback((employee, meal) => {
     const selection = selectionsByUser[employee.uid];
     const chosen = hasSelectedMeal(selection?.[meal.key]);
 
@@ -263,7 +263,7 @@ const MealParticipationReport = () => {
       submitted: Boolean(selection),
       status: chosen ? 'Chosen' : selection ? 'Not chosen' : 'Not submitted'
     };
-  };
+  }, [selectionsByUser]);
 
   const getExportRows = () => employees.map((employee) => {
     const row = {
@@ -344,7 +344,7 @@ const MealParticipationReport = () => {
     XLSX.writeFile(workbook, `meal-participation-${getFileDate()}.xlsx`);
   };
 
-  const buildPdfDocument = async () => {
+  const buildPdfDocument = useCallback(async () => {
     const { jsPDF, autoTable } = await loadPdfLibs();
     const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
     const pageWidth = pdf.internal.pageSize.getWidth();
@@ -442,7 +442,7 @@ const MealParticipationReport = () => {
     });
 
     return pdf;
-  };
+  }, [selectedDate, employees, mealCounts, selectionsByUser, getEmployeeMealStatus]);
 
   const downloadPdfReport = async () => {
     if (busy || employees.length === 0) return;
@@ -508,7 +508,7 @@ const MealParticipationReport = () => {
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [previewOpen, previewTab, selectedDate, employees, mealCounts, selectionsByUser]);
+  }, [previewOpen, previewTab, buildPdfDocument]);
 
   // --------------------------------------------------
   // UI

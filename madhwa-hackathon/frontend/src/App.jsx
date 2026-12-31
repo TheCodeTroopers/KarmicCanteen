@@ -1,7 +1,8 @@
 // src/App.jsx
-import React, { Suspense, lazy } from 'react';
+import { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider } from './context/AuthContext';
+import { useAuth } from './context/useAuth';
 import { ROLES } from './utils/roles';
 import Login from './components/Auth/Login';
 import Navbar from './components/Layout/Navbar';
@@ -109,9 +110,6 @@ function AppContent() {
                 </ProtectedRoute>
               }
             />
-
-            {/* Legacy student URLs redirect to the employee dashboard */}
-            <Route path="/student/*" element={<Navigate to="/employee" replace />} />
 
             {/* Admin Routes - Only accessible by admins */}
             <Route

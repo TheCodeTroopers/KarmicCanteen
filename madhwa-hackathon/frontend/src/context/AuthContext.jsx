@@ -1,8 +1,4 @@
-// src/context/AuthContext.js
-
-import React, {
-  createContext,
-  useContext,
+import {
   useState,
   useEffect
 } from 'react';
@@ -35,22 +31,7 @@ import {
 
 import notificationService from '../utils/notificationService';
 
-
-const AuthContext = createContext();
-
-
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-
-  if (!context) {
-    throw new Error(
-      'useAuth must be used within AuthProvider'
-    );
-  }
-
-  return context;
-};
-
+import { AuthContext } from './useAuth';
 
 export const AuthProvider = ({ children }) => {
 
@@ -67,6 +48,11 @@ export const AuthProvider = ({ children }) => {
 
     console.log('AuthProvider initialized');
 
+
+    const timeout = setTimeout(() => {
+      console.warn('Authentication is taking longer than 10 seconds.');
+      setLoading(false);
+    }, 10000);
 
     const unsubscribe = onAuthStateChanged(
       auth,
@@ -370,6 +356,7 @@ export const AuthProvider = ({ children }) => {
           /*
            * Authentication/role loading is finished.
            */
+          clearTimeout(timeout);
           setLoading(false);
         }
 
@@ -410,36 +397,11 @@ export const AuthProvider = ({ children }) => {
 
         setUserRole(null);
 
+        clearTimeout(timeout);
         setLoading(false);
       }
     );
 
-
-    /*
-     * ----------------------------------------------------------
-     * AUTH LOADING TIMEOUT
-     * ----------------------------------------------------------
-     */
-
-    const timeout = setTimeout(() => {
-
-      if (loading) {
-
-        console.warn(
-          'Auth loading timeout - setting loading to false'
-        );
-
-        setLoading(false);
-      }
-
-    }, 10000);
-
-
-    /*
-     * ----------------------------------------------------------
-     * CLEANUP
-     * ----------------------------------------------------------
-     */
 
     return () => {
 

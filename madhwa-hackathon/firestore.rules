@@ -281,25 +281,6 @@ service cloud.firestore {
 
 
     // =========================================================
-    // WORKING MODES
-    // =========================================================
-
-    match /workingModes/{date}/users/{userId} {
-
-      allow read: if isSignedIn()
-        && (
-          request.auth.uid == userId
-          || isAdmin()
-        );
-
-      allow create, update: if isSignedIn()
-        && request.auth.uid == userId;
-
-      allow delete: if false;
-    }
-
-
-    // =========================================================
     // REPORTS
     // =========================================================
 

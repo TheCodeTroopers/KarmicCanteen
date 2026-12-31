@@ -1,5 +1,5 @@
 // src/components/Admin/ReportsDashboard.jsx
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { collection, getDocs, doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { getLocalDateString, resolveDefaultMenuForDate } from '../../utils/dateUtils';
@@ -108,6 +108,54 @@ const ReportsDashboard = () => {
   }, []);
 
   useEffect(() => {
+    const loadReportForDate = async (date) => {
+      if (!date) {
+        setReport(null);
+        setMenu(null);
+        return;
+      }
+
+      try {
+        setLoading(true);
+
+        // Reset current data while loading
+        setReport(null);
+        setMenu(null);
+        setIsDefaultMenu(false);
+
+        // Load report if it exists
+        const reportRef = doc(db, 'reports', date);
+        const reportSnap = await getDoc(reportRef);
+
+        if (reportSnap.exists()) {
+          setReport(reportSnap.data());
+        }
+
+        // Menu for the day: the date's own menu, else the weekly default
+        try {
+          const menuRef = doc(db, 'menus', date);
+          const menuSnap = await getDoc(menuRef);
+          if (menuSnap.exists()) {
+            setMenu(menuSnap.data());
+          } else {
+            const defaultMenu = resolveDefaultMenuForDate(await loadDefaultMenuDoc(), date);
+            if (defaultMenu) {
+              setMenu(defaultMenu);
+              setIsDefaultMenu(true);
+            }
+          }
+        } catch (menuError) {
+          console.log('No menu found for date', date, menuError);
+          // Continue without menu data
+        }
+      } catch (error) {
+        console.error('Error loading report:', error);
+        showMessage('error', 'Failed to load report');
+      } finally {
+        setLoading(false);
+      }
+    };
+
     setCurrentPage(1);
     if (selectedDate) {
       loadReportForDate(selectedDate);
@@ -125,54 +173,6 @@ const ReportsDashboard = () => {
       setAllReports(reports.sort((a, b) => b.date.localeCompare(a.date)));
     } catch (error) {
       console.error('Error fetching reports:', error);
-    }
-  };
-
-  const loadReportForDate = async (date) => {
-    if (!date) {
-      setReport(null);
-      setMenu(null);
-      return;
-    }
-
-    try {
-      setLoading(true);
-      
-      // Reset current data while loading
-      setReport(null);
-      setMenu(null);
-      setIsDefaultMenu(false);
-
-      // Load report if it exists
-      const reportRef = doc(db, 'reports', date);
-      const reportSnap = await getDoc(reportRef);
-
-      if (reportSnap.exists()) {
-        setReport(reportSnap.data());
-      }
-
-      // Menu for the day: the date's own menu, else the weekly default
-      try {
-        const menuRef = doc(db, 'menus', date);
-        const menuSnap = await getDoc(menuRef);
-        if (menuSnap.exists()) {
-          setMenu(menuSnap.data());
-        } else {
-          const defaultMenu = resolveDefaultMenuForDate(await loadDefaultMenuDoc(), date);
-          if (defaultMenu) {
-            setMenu(defaultMenu);
-            setIsDefaultMenu(true);
-          }
-        }
-      } catch (menuError) {
-        console.log('No menu found for date', date, menuError);
-        // Continue without menu data
-      }
-    } catch (error) {
-      console.error('Error loading report:', error);
-      showMessage('error', 'Failed to load report');
-    } finally {
-      setLoading(false);
     }
   };
 

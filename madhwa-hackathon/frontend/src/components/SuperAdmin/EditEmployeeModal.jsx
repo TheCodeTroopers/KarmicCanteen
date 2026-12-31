@@ -1,7 +1,7 @@
 // src/components/SuperAdmin/EditEmployeeModal.jsx
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { X, UserCheck, Mail, User, Building, IdCard, AlertCircle, Loader2 } from 'lucide-react';
-import { DEPARTMENTS } from './mockEmployees';
+import { DEPARTMENTS } from './departments';
 
 const EditEmployeeModal = ({
   isOpen,

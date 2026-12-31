@@ -1,5 +1,5 @@
 // src/components/Admin/AdminSettings.jsx
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { sendAdminEventNotification } from '../../utils/adminApi';
@@ -14,28 +14,28 @@ const AdminSettings = () => {
   const [message, setMessage] = useState({ type: '', text: '' });
 
   useEffect(() => {
+    const fetchSettings = async () => {
+      try {
+        setLoading(true);
+        const settingsRef = doc(db, 'settings', 'deadline');
+        const settingsSnap = await getDoc(settingsRef);
+
+        if (settingsSnap.exists()) {
+          const data = settingsSnap.data();
+          // ?? keeps a midnight (0) deadline instead of replacing it with 21
+          setDeadlineHour(data.deadlineHour ?? 21);
+          setDeadlineMinute(data.deadlineMinute ?? 0);
+        }
+      } catch (error) {
+        console.error('Error fetching settings:', error);
+        showMessage('error', 'Failed to load settings');
+      } finally {
+        setLoading(false);
+      }
+    };
+
     fetchSettings();
   }, []);
-
-  const fetchSettings = async () => {
-    try {
-      setLoading(true);
-      const settingsRef = doc(db, 'settings', 'deadline');
-      const settingsSnap = await getDoc(settingsRef);
-
-      if (settingsSnap.exists()) {
-        const data = settingsSnap.data();
-        // ?? keeps a midnight (0) deadline instead of replacing it with 21
-        setDeadlineHour(data.deadlineHour ?? 21);
-        setDeadlineMinute(data.deadlineMinute ?? 0);
-      }
-    } catch (error) {
-      console.error('Error fetching settings:', error);
-      showMessage('error', 'Failed to load settings');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleSaveSettings = async (e) => {
     e.preventDefault();

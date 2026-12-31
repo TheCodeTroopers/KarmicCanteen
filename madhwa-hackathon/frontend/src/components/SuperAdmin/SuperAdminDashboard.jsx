@@ -1,5 +1,5 @@
 // src/components/SuperAdmin/SuperAdminDashboard.jsx
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   Users,
   Search,
@@ -26,7 +26,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import adminApi from '../../utils/adminApi';
-import { DEPARTMENTS } from './mockEmployees';
+import { DEPARTMENTS } from './departments';
 import EmployeeTable from './EmployeeTable';
 import AddEmployeeModal from './AddEmployeeModal';
 import EditEmployeeModal from './EditEmployeeModal';

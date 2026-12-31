@@ -1,5 +1,5 @@
 // src/components/Common/PWAPrompt.jsx
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { Download, RefreshCw, X, WifiOff, CheckCircle2 } from 'lucide-react';
 import './PWAPrompt.css';

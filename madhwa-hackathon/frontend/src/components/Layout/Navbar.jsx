@@ -1,6 +1,6 @@
 // src/components/Layout/Navbar.jsx
-import React, { useState } from 'react';
-import { useAuth } from '../../context/AuthContext';
+import { useState } from 'react';
+import { useAuth } from '../../context/useAuth';
 import { useNavigate } from 'react-router-dom';
 import { Crown, User, ShieldCheck } from 'lucide-react';
 import './Navbar.css';

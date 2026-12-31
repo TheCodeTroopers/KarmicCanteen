@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { collection, addDoc, getDocs, deleteDoc, doc, query, orderBy, limit } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { Megaphone, PenLine, Send, Info, History, Trash2, Calendar, CheckCircle2, AlertTriangle } from 'lucide-react';
@@ -53,7 +53,7 @@ const FestivalAnnouncements = () => {
       if ('Notification' in window && Notification.permission === 'granted') {
         new Notification('🎉 ' + title, {
           body: message,
-          icon: '/vite.svg',
+          icon: '/icons/pwa-192x192.png',
           tag: 'festival-announcement',
           requireInteraction: true
         });
