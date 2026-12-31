@@ -11,9 +11,12 @@ import {
 
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { api, apiEnabled } from '../../utils/api';
+import { pollApi } from '../../utils/pollApi';
 import { createEmptyMealChoices, isCancelledSelection } from '../../utils/mealSelectionUtils';
 import './MealParticipationReport.css';
 
+const backend = apiEnabled('PARTICIPATION');
 const MEALS = [
   { key: 'breakfast', label: 'Breakfast' },
   { key: 'lunch', label: 'Lunch' },
@@ -81,11 +84,42 @@ const MealParticipationReport = () => {
   const [previewError, setPreviewError] = useState(null);
 
 
+  useEffect(() => {
+    if (!backend) return;
+    setEmployees([]);
+    setSelectionsByUser({});
+    setError('');
+    setLoadingEmployees(Boolean(selectedDate));
+    setLoadingSelections(Boolean(selectedDate));
+    if (!selectedDate) return;
+    const poll = pollApi({
+      interval: 30000,
+      read: signal => api('/participation/' + selectedDate, { signal }),
+      onData({ employees: rows }) {
+        const submissions = rows.filter(row => row.submitted).map(row => [row.uid, row.meals]);
+        setSelectionsByUser(Object.fromEntries(submissions));
+        setEmployees(rows);
+        setLoadingEmployees(false);
+        setLoadingSelections(false);
+        setError('');
+      },
+      onError(err) {
+        setEmployees([]);
+        setSelectionsByUser({});
+        setError(err.message);
+        setLoadingEmployees(false);
+        setLoadingSelections(false);
+      }
+    });
+    return poll.stop;
+  }, [selectedDate]);
+
   // --------------------------------------------------
   // 1. Listen to the employee directory in real time
   // --------------------------------------------------
 
   useEffect(() => {
+    if (backend) return;
     setLoadingEmployees(true);
 
     const unsubscribe = onSnapshot(
@@ -134,6 +168,7 @@ const MealParticipationReport = () => {
   // --------------------------------------------------
 
   useEffect(() => {
+    if (backend || !selectedDate) return;
     setLoadingSelections(true);
     setError('');
 
@@ -250,7 +285,7 @@ const MealParticipationReport = () => {
     );
   }, [employees, search]);
 
-  const busy = loadingEmployees || loadingSelections;
+  const busy = !selectedDate || loadingEmployees || loadingSelections;
 
   // Export data is based on the complete employee directory for the
   // selected date, not the current on-screen search/filter.
@@ -1042,8 +1077,8 @@ const MealParticipationReport = () => {
 
       <p className="mpr-footnote">
         Employees without a selection document are included under
-        "Not opted in" and marked "Not submitted". Changes update
-        automatically as Firestore data changes.
+        "Not opted in" and marked "Not submitted".{' '}
+        {backend ? 'Updates every 30 seconds and on reconnect.' : 'Changes update automatically as Firestore data changes.'}
       </p>
 
     </section>
