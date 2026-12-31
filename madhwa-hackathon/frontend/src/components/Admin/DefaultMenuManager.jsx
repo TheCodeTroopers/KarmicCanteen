@@ -110,54 +110,54 @@ const DefaultMenuManager = () => {
   const [message, setMessage] = useState({ type: '', text: '' });
 
   useEffect(() => {
+    const loadDefaultMenu = async () => {
+      try {
+        setLoading(true);
+        let ref = doc(db, 'menus', 'default');
+        let snap = await getDoc(ref);
+
+        if (!snap.exists()) {
+          ref = doc(db, 'defaultMenu', 'config');
+          snap = await getDoc(ref);
+        }
+
+        if (!snap.exists()) {
+          ref = doc(db, 'dailyStaples', 'config');
+          snap = await getDoc(ref);
+        }
+
+        if (snap.exists()) {
+          const data = snap.data();
+          const normalizedLegacy = normalizeMealGroup(data);
+          setLegacyMenu(normalizedLegacy);
+
+          const nextWeekdays = createEmptyWeekdays();
+          const nextConfigured = new Set();
+
+          WEEKDAY_KEYS.forEach((day) => {
+            if (data.weekdays?.[day] && typeof data.weekdays[day] === 'object') {
+              nextWeekdays[day] = normalizeMealGroup(data.weekdays[day]);
+              nextConfigured.add(day);
+            }
+          });
+
+          setWeeklyMenus(nextWeekdays);
+          setConfiguredDays(nextConfigured);
+        } else {
+          setLegacyMenu(createEmptyMenu());
+          setWeeklyMenus(createEmptyWeekdays());
+          setConfiguredDays(new Set());
+        }
+      } catch (error) {
+        console.error('Error loading default menu:', error);
+        showMessage('error', 'Failed to load Default Menu from Firestore');
+      } finally {
+        setLoading(false);
+      }
+    };
+
     loadDefaultMenu();
   }, []);
-
-  const loadDefaultMenu = async () => {
-    try {
-      setLoading(true);
-      let ref = doc(db, 'menus', 'default');
-      let snap = await getDoc(ref);
-
-      if (!snap.exists()) {
-        ref = doc(db, 'defaultMenu', 'config');
-        snap = await getDoc(ref);
-      }
-
-      if (!snap.exists()) {
-        ref = doc(db, 'dailyStaples', 'config');
-        snap = await getDoc(ref);
-      }
-
-      if (snap.exists()) {
-        const data = snap.data();
-        const normalizedLegacy = normalizeMealGroup(data);
-        setLegacyMenu(normalizedLegacy);
-
-        const nextWeekdays = createEmptyWeekdays();
-        const nextConfigured = new Set();
-
-        WEEKDAY_KEYS.forEach((day) => {
-          if (data.weekdays?.[day] && typeof data.weekdays[day] === 'object') {
-            nextWeekdays[day] = normalizeMealGroup(data.weekdays[day]);
-            nextConfigured.add(day);
-          }
-        });
-
-        setWeeklyMenus(nextWeekdays);
-        setConfiguredDays(nextConfigured);
-      } else {
-        setLegacyMenu(createEmptyMenu());
-        setWeeklyMenus(createEmptyWeekdays());
-        setConfiguredDays(new Set());
-      }
-    } catch (error) {
-      console.error('Error loading default menu:', error);
-      showMessage('error', 'Failed to load Default Menu from Firestore');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const showMessage = (type, text) => {
     setMessage({ type, text });

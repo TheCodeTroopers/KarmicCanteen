@@ -49,6 +49,11 @@ export const AuthProvider = ({ children }) => {
     console.log('AuthProvider initialized');
 
 
+    const timeout = setTimeout(() => {
+      console.warn('Authentication is taking longer than 10 seconds.');
+      setLoading(false);
+    }, 10000);
+
     const unsubscribe = onAuthStateChanged(
       auth,
       async (user) => {
@@ -351,6 +356,7 @@ export const AuthProvider = ({ children }) => {
           /*
            * Authentication/role loading is finished.
            */
+          clearTimeout(timeout);
           setLoading(false);
         }
 
@@ -391,36 +397,11 @@ export const AuthProvider = ({ children }) => {
 
         setUserRole(null);
 
+        clearTimeout(timeout);
         setLoading(false);
       }
     );
 
-
-    /*
-     * ----------------------------------------------------------
-     * AUTH LOADING TIMEOUT
-     * ----------------------------------------------------------
-     */
-
-    const timeout = setTimeout(() => {
-
-      if (loading) {
-
-        console.warn(
-          'Auth loading timeout - setting loading to false'
-        );
-
-        setLoading(false);
-      }
-
-    }, 10000);
-
-
-    /*
-     * ----------------------------------------------------------
-     * CLEANUP
-     * ----------------------------------------------------------
-     */
 
     return () => {
 

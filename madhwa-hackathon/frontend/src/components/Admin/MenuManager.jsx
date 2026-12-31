@@ -1,11 +1,48 @@
 // src/components/Admin/MenuManager.jsx
-import { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import { doc, setDoc, getDoc, collection, getDocs, deleteDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { sendAdminEventNotification } from '../../utils/adminApi';
 import { getLocalDateString, parseLocalDate, isSundayDate, resolveDefaultMenuForDate, WEEKDAY_LABELS, getWeekdayKey } from '../../utils/dateUtils';
 import { Calendar, ClipboardList, Coffee, Soup, Cookie, ChefHat, History, CheckCircle2, AlertTriangle, Info, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import './MenuManager.css';
+
+const fetchDefaultMenuDoc = async () => {
+  let snap = await getDoc(doc(db, 'menus', 'default'));
+  if (!snap.exists()) {
+    snap = await getDoc(doc(db, 'defaultMenu', 'config'));
+  }
+  if (!snap.exists()) {
+    snap = await getDoc(doc(db, 'dailyStaples', 'config'));
+  }
+  return snap.exists() ? snap.data() : null;
+};
+
+const formatDate = (dateStr) => {
+  const date = parseLocalDate(dateStr) || new Date(dateStr);
+  return date.toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric'
+  });
+};
+
+const normalizeMenuItem = (item) => {
+  // Existing menus may contain strings or legacy quantity fields
+  if (typeof item === 'string') {
+    return {
+      name: item,
+      available: true
+    };
+  }
+
+  // Standard menu item format
+  return {
+    name: item.name || '',
+    available: item.available !== false
+  };
+};
 
 const MenuManager = () => {
   const [selectedDate, setSelectedDate] = useState('');
@@ -36,12 +73,6 @@ const MenuManager = () => {
     fetchExistingMenus();
   }, []);
 
-  useEffect(() => {
-    if (selectedDate) {
-      loadMenuForDate(selectedDate);
-    }
-  }, [selectedDate]);
-
   const fetchExistingMenus = async () => {
     try {
       const menusRef = collection(db, 'menus');
@@ -58,18 +89,12 @@ const MenuManager = () => {
     }
   };
 
-  const fetchDefaultMenuDoc = async () => {
-    let snap = await getDoc(doc(db, 'menus', 'default'));
-    if (!snap.exists()) {
-      snap = await getDoc(doc(db, 'defaultMenu', 'config'));
-    }
-    if (!snap.exists()) {
-      snap = await getDoc(doc(db, 'dailyStaples', 'config'));
-    }
-    return snap.exists() ? snap.data() : null;
-  };
+  const showMessage = useCallback((type, text) => {
+    setMessage({ type, text });
+    setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+  }, []);
 
-  const loadMenuForDate = async (date) => {
+  const loadMenuForDate = useCallback(async (date) => {
     try {
       setLoading(true);
       const menuRef = doc(db, 'menus', date);
@@ -124,33 +149,13 @@ const MenuManager = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showMessage]);
 
-  const formatDate = (dateStr) => {
-    const date = parseLocalDate(dateStr) || new Date(dateStr);
-    return date.toLocaleDateString('en-US', {
-      weekday: 'long',
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    });
-  };
-
-  const normalizeMenuItem = (item) => {
-    // Existing menus may contain strings or legacy quantity fields
-    if (typeof item === 'string') {
-      return {
-        name: item,
-        available: true
-      };
+  useEffect(() => {
+    if (selectedDate) {
+      loadMenuForDate(selectedDate);
     }
-
-    // Standard menu item format
-    return {
-      name: item.name || '',
-      available: item.available !== false
-    };
-  };
+  }, [selectedDate, loadMenuForDate]);
 
   const handleAddItem = (mealType) => {
     const item = currentItem[mealType].trim();
@@ -366,11 +371,6 @@ const MenuManager = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  const showMessage = (type, text) => {
-    setMessage({ type, text });
-    setTimeout(() => setMessage({ type: '', text: '' }), 5000);
   };
 
   const getTotalItems = () => {

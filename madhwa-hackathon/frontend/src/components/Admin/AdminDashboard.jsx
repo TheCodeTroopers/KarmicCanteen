@@ -18,28 +18,28 @@ const AdminDashboard = () => {
   );
   const [pushAlert, setPushAlert] = useState('');
 
-  // Register admin FCM token only when permission is granted.
-  // This helper ensures the token registration runs after the service worker is ready
-  // and provides detailed logging for troubleshooting.
-  const registerAdminFcmIfAllowed = async () => {
-    if (notificationPermission !== 'granted') {
-      console.info('Admin notification permission not granted; skipping FCM registration.');
-      return;
-    }
-    try {
-      // Ensure the service worker is ready before token retrieval
-      const swReady = await navigator.serviceWorker.ready;
-      console.debug('ServiceWorker ready for admin FCM:', swReady.scope);
-      await notificationService.registerFcmToken();
-    } catch (err) {
-      console.error('Admin FCM token registration failed:', {
-        code: err?.code || 'unknown',
-        message: err?.message || String(err),
-      });
-    }
-  };
-
   useEffect(() => {
+    // Register admin FCM token only when permission is granted.
+    // This helper ensures the token registration runs after the service worker is ready
+    // and provides detailed logging for troubleshooting.
+    const registerAdminFcmIfAllowed = async () => {
+      if (notificationPermission !== 'granted') {
+        console.info('Admin notification permission not granted; skipping FCM registration.');
+        return;
+      }
+      try {
+        // Ensure the service worker is ready before token retrieval
+        const swReady = await navigator.serviceWorker.ready;
+        console.debug('ServiceWorker ready for admin FCM:', swReady.scope);
+        await notificationService.registerFcmToken();
+      } catch (err) {
+        console.error('Admin FCM token registration failed:', {
+          code: err?.code || 'unknown',
+          message: err?.message || String(err),
+        });
+      }
+    };
+
     // Run registration when component mounts or permission changes
     registerAdminFcmIfAllowed();
 

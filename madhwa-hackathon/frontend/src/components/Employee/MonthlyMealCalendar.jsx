@@ -65,7 +65,7 @@ const MonthlyMealCalendar = ({
 
   // Keep selectedDate in sync if parent passes a new initialSelectedDate
   useEffect(() => {
-    if (initialSelectedDate && initialSelectedDate !== selectedDate) {
+    if (initialSelectedDate) {
       setSelectedDate(initialSelectedDate);
     }
   }, [initialSelectedDate]);
