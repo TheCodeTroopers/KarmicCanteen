@@ -1,7 +1,7 @@
 import type { DocumentSnapshot, Firestore } from 'firebase-admin/firestore';
 import type { Caller } from '../../middleware/authentication';
 import { AppError } from '../../../core/identity';
-import { deadline, readDefaults, resolveMenu, weekday, type Menu } from '../menus';
+import { deadline, meals, readDefaults, resolveMenu, weekday, type Menu } from '../menus';
 import { available, cancellation, closure, invalid, selection,
   type preferences, type bulkRequest } from './policy';
 
@@ -22,7 +22,18 @@ function readBooking(date: string, doc: DocumentSnapshot) {
   const data = doc.data();
   const state = selection(data);
   if (!state.active && !state.cancelled) return null;
+  const items: Record<string, string[]> = {};
+  if (state.active) {
+    for (const key of meals) {
+      const list = data?.[key];
+      if (!Array.isArray(list)) continue;
+      const names = list.map(item => typeof item === 'string' ? item : item?.name)
+        .filter(name => typeof name === 'string' && name.trim());
+      if (names.length) items[key] = names;
+    }
+  }
   return {
+    items,
     date, version: revision(doc), status: state.cancelled ? 'cancelled' : 'Confirmed',
     meals: state.meals, modified: data?.modified === true,
     timestamp: data?.timestamp?.toDate?.() ?? data?.timestamp ?? null,

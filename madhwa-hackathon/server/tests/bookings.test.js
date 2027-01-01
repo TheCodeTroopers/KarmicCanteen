@@ -149,6 +149,7 @@ test('legacy arrays are read as booleans and cancelled without requiring an avai
   put('menus/' + monday, {});
   const before = await service.get(monday);
   assert.deepEqual(before.meals, { ...allOff, breakfast: true, snacks: true });
+  assert.deepEqual(before.items, { breakfast: ['Idli'] });
   await service.save(monday, { kind: 'cancel', version: before.version });
   const saved = docs.get(path(monday));
   assert.equal(saved.cancellationDate, '2099-01-04');

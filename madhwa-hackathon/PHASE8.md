@@ -1,6 +1,6 @@
 # Phase 8 resume guide
 
-**Resume at 8J** on `backend/overhaul`. Run `git status -sb` and `git log -3 --oneline` first. Preserve any unfinished edits. Each row is a separately tested local checkpoint for Phase 8 only. Update this file in the same commit as the feature. Use the first pending row after an interruption. Keep Phase 9 on hold until the final verification row passes.
+**Resume at 8J2** on `backend/overhaul`. Run `git status -sb` and `git log -3 --oneline` first. Preserve any unfinished edits. Each row is a separately tested local checkpoint for Phase 8 only. Update this file in the same commit as the feature. Use the first pending row after an interruption. Keep Phase 9 on hold until the final verification row passes.
 
 | Module | Work and switch suffix | Status |
 | --- | --- | --- |
@@ -13,7 +13,8 @@
 | 8G | Account directory and mutations — `USERS` | Verified locally |
 | 8H | Session profile and private cache cleanup — `SESSION` | Verified locally |
 | 8I | Menus, defaults, settings and calendar reads — `MENUS` | Verified locally |
-| 8J | Single bookings, bulk preview and execution, history and cancellations — `BOOKINGS` | Pending |
+| 8J | Booking adapter, offline reads, version handling and tests | Verified locally |
+| 8J2 | Switch employee screens together — `BOOKINGS` | Pending |
 | 8K | Verify both modes, all roles, exports, reconnect, logout, account switching and rollback | Pending |
 
 ## Switch one feature
@@ -56,5 +57,7 @@ From `madhwa-hackathon/frontend` run `node --test tests/*.test.mjs`, `npm run li
 - 8H Chrome with isolated auth and real IndexedDB verified all roles, denial, account switching and private cache cleanup in both modes. SESSION uses memory for the Firestore SDK and the app cache for offline reads. Legacy SDK persistence remains unchanged.
 
 - 8I 49 server tests passed. Chrome fixtures verified calendar snapshot reads and one API write each for daily menus, defaults and deadlines. The calendar polls every 60 seconds.
+
+- 8J Adapter tests cover date-range splitting, offline data, versions, conflict handling and one write per action. API reads include historical item names. Screens switch in 8J2.
 
 To resume, ask to continue Phase 8 from the first pending module in `madhwa-hackathon/PHASE8.md` on the same branch.

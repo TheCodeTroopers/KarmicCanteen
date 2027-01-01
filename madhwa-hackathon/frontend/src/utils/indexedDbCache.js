@@ -71,7 +71,7 @@ const withStore = (mode, operation) =>
 //   docCacheKey('menus', '2026-09-04') -> 'menus:2026-09-04'
 export const docCacheKey = (...parts) => parts.join(':');
 
-const privateOwner = key => /^(?:mealSelections:[^:]+:)?users:(.+)$/.exec(key)?.[1];
+const privateOwner = key => /^(?:(?:mealSelections|apiBookings):[^:]+:)?users:(.+)$/.exec(key)?.[1];
 
 export async function clearAccountCache(uid) {
   try {
