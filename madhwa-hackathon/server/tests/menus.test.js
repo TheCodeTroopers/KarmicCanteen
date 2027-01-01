@@ -8,6 +8,17 @@ const { AppError } = require('../dist/core/identity');
 function setup() {
   const docs = new Map();
   const db = {
+    collection(name) {
+      let ids = [...docs.keys()].filter(key => key.startsWith(name + '/')).map(key => key.split('/')[1]).sort();
+      return {
+        orderBy() { return this; },
+        endAt(key) { ids = ids.filter(id => id <= key); return this; },
+        startAt(key) { ids = ids.filter(id => id >= key); return this; },
+        startAfter(key) { ids = ids.filter(id => id > key); return this; },
+        limit(n) { ids = ids.slice(0, n); return this; },
+        get: async () => ({ docs: ids.map(id => ({ id, data: () => docs.get(name + '/' + id) })) })
+      };
+    },
     doc(path) {
       return {
         path,
@@ -61,6 +72,22 @@ test('menu range prioritizes holidays, dated menus, explicit weekdays and legacy
     const day = await call('get', 'menus/2027-01-06').expect(200);
     assert.equal(day.body.data.menu.lunch[0].name, expected);
   }
+});
+
+test('dated menu history pages exclude defaults and expose only menu fields', async () => {
+  const { call, docs } = setup();
+  docs.set('menus/default', { dinner: ['Soup'] });
+  for (let i = 0; i < 101; i++) {
+    const date = new Date(Date.UTC(2027, 0, i + 1)).toISOString().slice(0, 10);
+    docs.set('menus/' + date, { lunch: ['Rice'], secret: 'private' });
+  }
+  const first = (await call('get', 'menus/dated', 'employee').expect(200)).body.data;
+  assert.equal(first.menus.length, 100);
+  assert.equal(first.menus[0].secret, undefined);
+  const last = (await call('get', 'menus/dated?after=' + first.nextCursor).expect(200)).body.data;
+  assert.equal(last.menus.length, 1);
+  assert.equal(last.nextCursor, null);
+  await call('get', 'menus/dated?after=invalid').expect(400);
 });
 
 test('admin menu changes preserve creation time and deletion restores defaults', async () => {

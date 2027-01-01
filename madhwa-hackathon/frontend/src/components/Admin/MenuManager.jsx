@@ -1,3 +1,5 @@
+import { api } from '../../utils/api';
+import { menuApiEnabled, datedMenus } from '../../utils/menuApi';
 // src/components/Admin/MenuManager.jsx
 import { useCallback, useState, useEffect } from 'react';
 import { doc, setDoc, getDoc, collection, getDocs, deleteDoc } from 'firebase/firestore';
@@ -8,6 +10,7 @@ import { Calendar, ClipboardList, Coffee, Soup, Cookie, ChefHat, History, CheckC
 import './MenuManager.css';
 
 const fetchDefaultMenuDoc = async () => {
+  if (menuApiEnabled) return api('/default-menus');
   let snap = await getDoc(doc(db, 'menus', 'default'));
   if (!snap.exists()) {
     snap = await getDoc(doc(db, 'defaultMenu', 'config'));
@@ -75,6 +78,10 @@ const MenuManager = () => {
 
   const fetchExistingMenus = async () => {
     try {
+      if (menuApiEnabled) {
+        setExistingMenus((await datedMenus()).reverse());
+        return;
+      }
       const menusRef = collection(db, 'menus');
       const snapshot = await getDocs(menusRef);
       const menus = snapshot.docs
@@ -97,6 +104,13 @@ const MenuManager = () => {
   const loadMenuForDate = useCallback(async (date) => {
     try {
       setLoading(true);
+      if (menuApiEnabled) {
+        const resolved = await api('/menus/' + date);
+        setMenuItems(resolved.menu ?? { breakfast: [], lunch: [], snacks: [], dinner: [] });
+        if (resolved.source === 'holiday') showMessage('error', 'Sunday is a weekly holiday.');
+        else if (['weekday', 'legacy'].includes(resolved.source)) showMessage('info', 'Loaded the default menu. Save to create a date-specific menu.');
+        return;
+      }
       const menuRef = doc(db, 'menus', date);
       const menuSnap = await getDoc(menuRef);
 
@@ -241,17 +255,14 @@ const MenuManager = () => {
     try {
       setLoading(true);
 
-      const menuRef = doc(db, 'menus', selectedDate);
-      const existingMenuSnap = await getDoc(menuRef);
-
-      const existingMenu = existingMenuSnap.exists()
-        ? existingMenuSnap.data()
-        : {
-            breakfast: [],
-            lunch: [],
-            snacks: [],
-            dinner: []
-          };
+      const menuRef = menuApiEnabled ? null : doc(db, 'menus', selectedDate);
+      let existingMenu;
+      if (menuApiEnabled) {
+        const resolved = await api('/menus/' + selectedDate);
+        existingMenu = resolved.source === 'dated' ? resolved.menu : {};
+      } else {
+        existingMenu = (await getDoc(menuRef)).data() ?? {};
+      }
 
       const nextMenu = {
         breakfast: menuItems.breakfast,
@@ -279,7 +290,9 @@ const MenuManager = () => {
         return;
       }
 
-      await setDoc(menuRef, {
+      if (menuApiEnabled) {
+        await api('/menus/' + selectedDate, { method: 'PUT', body: nextMenu, timeout: 60000 });
+      } else await setDoc(menuRef, {
         ...nextMenu,
         date: selectedDate,
         createdAt:
@@ -292,7 +305,7 @@ const MenuManager = () => {
         `Menu saved successfully for ${formatDate(selectedDate)}!`
       );
 
-      sendAdminEventNotification({
+      if (!menuApiEnabled) sendAdminEventNotification({
         type: 'menu_published',
         date: selectedDate,
         dateLabel: formatDate(selectedDate)
@@ -316,10 +329,11 @@ const MenuManager = () => {
 
     try {
       const menuRef = doc(db, 'menus', date);
-      await deleteDoc(menuRef);
+      if (menuApiEnabled) await api('/menus/' + date, { method: 'DELETE', timeout: 60000 });
+      else await deleteDoc(menuRef);
 
       showMessage('success', 'Menu deleted successfully');
-      sendAdminEventNotification({
+      if (!menuApiEnabled) sendAdminEventNotification({
         type: 'menu_deleted',
         date,
         dateLabel: formatDate(date)

@@ -1,3 +1,5 @@
+import { api } from '../../utils/api';
+import { menuApiEnabled } from '../../utils/menuApi';
 // src/components/Admin/AdminSettings.jsx
 import { useState, useEffect } from 'react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
@@ -17,11 +19,8 @@ const AdminSettings = () => {
     const fetchSettings = async () => {
       try {
         setLoading(true);
-        const settingsRef = doc(db, 'settings', 'deadline');
-        const settingsSnap = await getDoc(settingsRef);
-
-        if (settingsSnap.exists()) {
-          const data = settingsSnap.data();
+        const data = menuApiEnabled ? await api('/settings') : (await getDoc(doc(db, 'settings', 'deadline'))).data();
+        if (data) {
           // ?? keeps a midnight (0) deadline instead of replacing it with 21
           setDeadlineHour(data.deadlineHour ?? 21);
           setDeadlineMinute(data.deadlineMinute ?? 0);
@@ -42,16 +41,15 @@ const AdminSettings = () => {
 
     try {
       setSaving(true);
-      const settingsRef = doc(db, 'settings', 'deadline');
-
-      await setDoc(settingsRef, {
-        deadlineHour: parseInt(deadlineHour),
-        deadlineMinute: parseInt(deadlineMinute),
-        updatedAt: new Date().toISOString()
-      });
+      const body = { deadlineHour: Number(deadlineHour), deadlineMinute: Number(deadlineMinute) };
+      if (menuApiEnabled) {
+        await api('/settings', { method: 'PATCH', body, timeout: 60000 });
+      } else {
+        await setDoc(doc(db, 'settings', 'deadline'), { ...body, updatedAt: new Date().toISOString() });
+      }
 
       showMessage('success', 'Deadline time updated successfully!');
-      sendAdminEventNotification({
+      if (!menuApiEnabled) sendAdminEventNotification({
         type: 'deadline_updated',
         timeLabel: formatTime(deadlineHour, deadlineMinute)
       }).catch((err) => {

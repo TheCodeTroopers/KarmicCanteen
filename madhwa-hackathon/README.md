@@ -100,6 +100,7 @@ These endpoints are available on Express. The current React application continue
 | Method and path | Contract |
 | --- | --- |
 | `GET /api/v1/menus?from=2027-01-01&to=2027-01-07` | Inclusive range of 1 to 92 days, ordered by date |
+| `GET /api/v1/menus/dated` | Returns up to 100 dated overrides in ascending order. Pass `?after=<nextCursor>` for the next page. Excludes recurring defaults. |
 | `GET /api/v1/menus/:date` | ISO date, source and resolved menu. Source is holiday, dated, weekday, legacy or missing. |
 | `PUT /api/v1/menus/:date` | Replace a daily menu. At least one item is required. Sunday publication is rejected. |
 | `DELETE /api/v1/menus/:date` | Remove a dated override and restore default resolution |

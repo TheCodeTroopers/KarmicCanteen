@@ -1,3 +1,5 @@
+import { api } from '../../utils/api';
+import { menuApiEnabled } from '../../utils/menuApi';
 // src/components/Admin/DefaultMenuManager.jsx
 
 /**
@@ -113,21 +115,19 @@ const DefaultMenuManager = () => {
     const loadDefaultMenu = async () => {
       try {
         setLoading(true);
-        let ref = doc(db, 'menus', 'default');
-        let snap = await getDoc(ref);
-
-        if (!snap.exists()) {
-          ref = doc(db, 'defaultMenu', 'config');
-          snap = await getDoc(ref);
+        let data;
+        if (menuApiEnabled) {
+          data = await api('/default-menus');
+        } else {
+          for (const [collection, id] of [['menus', 'default'], ['defaultMenu', 'config'], ['dailyStaples', 'config']]) {
+            const snap = await getDoc(doc(db, collection, id));
+            if (snap.exists()) {
+              data = snap.data();
+              break;
+            }
+          }
         }
-
-        if (!snap.exists()) {
-          ref = doc(db, 'dailyStaples', 'config');
-          snap = await getDoc(ref);
-        }
-
-        if (snap.exists()) {
-          const data = snap.data();
+        if (data) {
           const normalizedLegacy = normalizeMealGroup(data);
           setLegacyMenu(normalizedLegacy);
 
@@ -264,24 +264,19 @@ const DefaultMenuManager = () => {
         updatedAt: new Date().toISOString()
       };
 
-      // 1. Primary write to menus/default (allowed under /menus/{date} rules)
-      await setDoc(doc(db, 'menus', 'default'), payload);
-
-      // 2. Secondary write to dailyStaples/config (allowed under /dailyStaples/{documentId} rules)
-      try {
-        await setDoc(doc(db, 'dailyStaples', 'config'), payload);
-      } catch (e) {
-        console.warn('dailyStaples update warning:', e);
+      if (menuApiEnabled) {
+        await api('/default-menus', { method: 'PUT', body: payload });
+      } else {
+        await setDoc(doc(db, 'menus', 'default'), payload);
+        for (const collection of ['dailyStaples', 'defaultMenu']) {
+          try {
+            await setDoc(doc(db, collection, 'config'), payload);
+          } catch (error) {
+            console.warn('Could not update secondary menu', collection, error);
+          }
+        }
       }
-
-      // 3. Optional write to defaultMenu/config
-      try {
-        await setDoc(doc(db, 'defaultMenu', 'config'), payload);
-      } catch (e) {
-        console.warn('defaultMenu update warning (rule may be un-deployed on console):', e);
-      }
-
-      showMessage('success', 'Weekly Default Menus saved successfully to Cloud Firestore!');
+      showMessage('success', 'Weekly default menus saved successfully!');
     } catch (error) {
       console.error('Error saving default menu:', error);
       showMessage('error', `Failed to save Default Menu: ${error.message || 'Permission denied'}`);

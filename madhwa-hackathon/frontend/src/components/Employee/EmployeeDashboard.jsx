@@ -4,6 +4,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { doc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { api } from '../../utils/api';
+import { menuApiEnabled } from '../../utils/menuApi';
+import { pollApi } from '../../utils/pollApi';
+import { getCachedDocument } from '../../utils/indexedDbCache';
 import { getDocWithCache, docCacheKey } from '../../utils/indexedDbCache';
 import { useAuth } from '../../context/useAuth';
 import { getLocalDateString, isSundayDate } from '../../utils/dateUtils';
@@ -66,6 +70,27 @@ const EmployeeDashboard = () => {
 
   // ---------- Deadline ----------
   useEffect(() => {
+    if (menuApiEnabled) {
+      return pollApi({
+        interval: 60000,
+        async read(signal) {
+          try {
+            return await api('/settings', { signal });
+          } catch (err) {
+            if (!['timeout', 'network'].includes(err.code)) throw err;
+            const cached = await getCachedDocument('api:menuSnapshot');
+            if (!cached) throw err;
+            return cached.settings;
+          }
+        },
+        onData(settings) {
+          setDeadlineHour(settings.deadlineHour);
+          setDeadlineMinute(settings.deadlineMinute);
+          setDeadlineLoaded(true);
+        },
+        onError: err => showMessage('error', err.message)
+      }).stop;
+    }
     const fetchDeadlineSettings = async () => {
       try {
         const { data, exists, fromCache } = await getDocWithCache(
@@ -84,7 +109,7 @@ const EmployeeDashboard = () => {
       }
     };
     fetchDeadlineSettings();
-  }, []);
+  }, [showMessage]);
 
   const deadlineMinutes = deadlineHour * 60 + deadlineMinute;
   const nowMinutes = now.getHours() * 60 + now.getMinutes();

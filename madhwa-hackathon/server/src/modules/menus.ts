@@ -1,5 +1,6 @@
 import type { Express, Request, RequestHandler } from 'express';
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
+import { FieldPath } from 'firebase-admin/firestore';
 import { AppError } from '../../core/identity';
 import type { Caller, Permission } from '../middleware/authentication';
 import type { Hooks } from './notifications';
@@ -120,6 +121,16 @@ export function registerMenus(app: Express, database: () => Firestore, guard: (r
     ]);
     const byDate = new Map(docs.map(doc => [doc.id, doc.data()]));
     return dates.map(date => resolveMenu(date, byDate.get(date), recurring));
+  }));
+
+  // The editor must distinguish explicit overrides from resolved weekday defaults.
+  app.get('/api/v1/menus/dated', read, handler(async (db, req) => {
+    const after = req.query.after === undefined ? undefined : dateKey(req.query.after);
+    let query = db.collection('menus').orderBy(FieldPath.documentId()).endAt('9999-12-31');
+    query = after ? query.startAfter(after) : query.startAt('0001-01-01');
+    const { docs } = await query.limit(101).get();
+    const rows = docs.slice(0, 100).map(doc => ({ date: dateKey(doc.id), ...menu(doc.data()) }));
+    return { menus: rows, nextCursor: docs.length > 100 ? rows.at(-1)?.date : null };
   }));
 
   app.get('/api/v1/menus/:date', read, handler(async (db, req) => {

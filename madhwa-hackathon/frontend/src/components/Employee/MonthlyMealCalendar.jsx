@@ -6,6 +6,8 @@ import {
   onSnapshot 
 } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { menuApiEnabled, menuSnapshot } from '../../utils/menuApi';
+import { pollApi } from '../../utils/pollApi';
 import { useAuth } from '../../context/useAuth';
 import { getDocWithCache, docCacheKey } from '../../utils/indexedDbCache';
 import { getLocalDateString, isSundayDate, resolveDefaultMenuForDate } from '../../utils/dateUtils';
@@ -99,6 +101,26 @@ const MonthlyMealCalendar = ({
 
   // 1. Real-time Firestore Listener for Menus collection
   useEffect(() => {
+    if (menuApiEnabled) {
+      return pollApi({
+        read: menuSnapshot,
+        interval: 60000,
+        onData({ menus, defaults, settings, offline }) {
+          const next = Object.fromEntries(menus.map(menu => [menu.date, { ...menu, id: menu.date }]));
+          setMenusMap(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
+          setDefaultMenu(defaults);
+          setDeadlineHour(settings.deadlineHour);
+          setDeadlineMinute(settings.deadlineMinute);
+          setOffline(offline);
+          setLoading(false);
+          setError(null);
+        },
+        onError(err) {
+          setError(err.message);
+          setLoading(false);
+        }
+      }).stop;
+    }
     // Listen to date‑specific menus (skip the generic "default" doc)
     setLoading(true);
     const menusRef = collection(db, 'menus');
@@ -153,6 +175,7 @@ const MonthlyMealCalendar = ({
 
   // Match the menu editor and reports, including intentionally empty templates.
   useEffect(() => {
+    if (menuApiEnabled) return;
     const loadDefaultMenu = async () => {
       try {
         for (const [collectionName, id] of [['menus', 'default'], ['defaultMenu', 'config'], ['dailyStaples', 'config']]) {
@@ -205,6 +228,7 @@ const MonthlyMealCalendar = ({
 
   // 2. Real-time Firestore Listener for Deadline settings
   useEffect(() => {
+    if (menuApiEnabled) return;
     const settingsRef = doc(db, 'settings', 'deadline');
 
     const unsubscribe = onSnapshot(
