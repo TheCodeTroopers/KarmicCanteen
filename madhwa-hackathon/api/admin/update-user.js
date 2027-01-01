@@ -13,7 +13,10 @@
 
 'use strict';
 
-const { updateUserAccountCore, assertSuperAdmin, AppError } = require('../../server/core/userManager');
+const { updateUserAccountCore, setUserStatusCore, assertSuperAdmin, authenticate, AppError } = require('../../server/core/userManager');
+const { authorize } = require('../../server/core/identity');
+
+const assertCanManageStatus = authorize(authenticate, 'manageStatus');
 
 // Allowed origins for CORS — add your production Vercel domain here
 const ALLOWED_ORIGINS = [
@@ -80,6 +83,7 @@ module.exports = async function handler(req, res) {
     employeeId,
     department,
     role,
+    disabled,
   } = req.body || {};
 
   if (!uid || typeof uid !== 'string' || !uid.trim()) {
@@ -89,7 +93,21 @@ module.exports = async function handler(req, res) {
     });
   }
 
+  const hasProfileFields = [name, email, employeeId, department, role].some((v) => v !== undefined);
+  const isStatusUpdateOnly = typeof disabled === 'boolean' && !hasProfileFields;
+
   try {
+    if (isStatusUpdateOnly) {
+      const caller = await assertCanManageStatus(idToken);
+      const result = await setUserStatusCore(caller, uid.trim(), disabled);
+      return res.status(200).json({
+        success: true,
+        uid: result.uid,
+        message: result.message,
+        data: result,
+      });
+    }
+
     const caller = await assertSuperAdmin(idToken);
     const result = await updateUserAccountCore(caller, uid.trim(), {
       name,

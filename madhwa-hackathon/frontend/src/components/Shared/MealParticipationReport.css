@@ -173,6 +173,34 @@
   .mpr-export-button { flex: 1; }
 }
 
+.mpr-group-block {
+  margin-top: 14px;
+}
+
+.mpr-group-heading,
+.mpr-preview-group-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 14px 0 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.mpr-group-heading.is-ordered,
+.mpr-preview-group-heading.is-ordered {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.mpr-group-heading.is-not-ordered,
+.mpr-preview-group-heading.is-not-ordered {
+  color: #475569;
+  background: #f1f5f9;
+}
+
 /* Phones: wide employee-wise table scrolls sideways with the name column pinned */
 @media (max-width: 600px) {
   .mpr-all-meals-table { min-width: 640px; }

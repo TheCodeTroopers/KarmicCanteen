@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/admin/set-user-status",
+      "destination": "/api/admin/update-user"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
