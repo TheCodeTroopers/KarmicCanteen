@@ -1,71 +1,82 @@
 # Karmic Canteen
 
-Karmic Canteen manages employee meal bookings and canteen operations. The React application uses Firebase Authentication, Firestore and Firebase Cloud Messaging. Vercel serves the web build and Node.js API handlers.
+Employees book meals, canteen admins plan what to cook, and super admins manage accounts.
 
-## Web routes
-
-| Route | Access and features |
+| I want to… | Start here |
 | --- | --- |
-| `/login` | Email and password sign-in |
-| `/employee` | Monthly calendar, single-day and bulk bookings, order history, cancellations and notifications |
-| `/admin` | Analytics, menus, weekday defaults, reports, meal participation, announcements and settings |
-| `/super-admin` | Employee and administrator accounts, including bulk employee imports and participation reports |
-
-The web app reads the role from `users/{uid}`. Each booking in `mealSelections/{date}/users/{uid}` records breakfast, lunch, snacks and dinner. Sundays are closed. The booking cutoff is the previous day at the configured time in India, defaulting to 9 PM.
+| Book, change or cancel meals | [Employee bookings](#employee-bookings) |
+| Set menus, check numbers or send a notice | [Canteen administration](#canteen-administration) |
+| Add staff or manage accounts | [Account management](#account-management) |
+| Run the app on my computer | [Local setup](#run-locally) |
+| Publish the app or undo a release | [Deployment guide](DEPLOYMENT.md) |
 
 ## How to use Karmic Canteen
 
-[Employees](#employee-bookings) · [Canteen admins](#canteen-administration) · [Super admins](#account-management) · [Local setup](#run-locally) · [Testing](#test-and-troubleshoot) · [API reference](madhwa-hackathon/README.md) · [Deployment and rollback](DEPLOYMENT.md)
+Open the app and sign in with your work email and password. New users should follow the setup link in their email. If it hasn't arrived, check spam or use **Forgot password**. If you see the wrong dashboard, ask a super admin to check your role.
 
-### Sign in and manage notifications
-
-1. Open `/login`. For a new account, follow the password setup link sent to your registered email. Sign in with that address and password. Use **Forgot password** to request another link. Check spam if it does not arrive.
-2. The app opens the dashboard for your role. If your account opens the wrong dashboard, ask a super admin to check the profile associated with your Firebase Auth UID.
-3. To receive push notifications, allow notifications when prompted on the device you use. If previously blocked, allow them in the browser's site permissions and reload. Check the in-app notifications for updates.
-4. On a supported browser, use **Install** or **Add to Home Screen** for quick access. Connect to the internet and verify saved orders before relying on them. Sign out from the navigation bar on shared devices.
+Allow notifications on the device you use for work. If you blocked them earlier, change the site's permissions in your browser and reload. You can also use **Install** or **Add to Home Screen** if your browser offers it. Sign out on shared devices.
 
 ### Employee bookings
 
-**Book one day**. Open **Meal Booking**, move to the desired month and select an open day. Review the menu, select the available meals you want and confirm. Check the saved choices in **My Orders**. Sunday is closed. For a Wednesday meal with the default cutoff, finish before Tuesday at 9 PM India time.
+**Sundays are closed.** The usual deadline is 9 PM India time on the day before the meal. For example, book Wednesday's lunch before 9 PM on Tuesday. Your canteen can change this deadline.
 
-**Change or cancel**. Find the date under **My Orders → Upcoming** or reopen the calendar day. Edit and save the complete selection, or use the cancellation action and confirm. Recheck the order status. Locked days cannot be changed. **Past** and **All** let you review history. Removing a cancelled entry from the local view only hides it there.
+- **Book one day** — Open **Meal Booking**, choose an open date, select your meals and confirm. Check **My Orders** to make sure they were saved.
+- **Change or cancel** — Go to **My Orders → Upcoming** and select the date. Save the meals you want to keep or confirm cancellation. You can only make changes before the deadline.
+- **Check older orders** — Choose **Past** or **All**. Hiding a cancelled order only removes it from your view.
 
-**Book several days**
+#### Book several days at once
 
-1. Open **Book a date range** from the meal calendar. **From** starts at the first bookable day. Set **To** to the last day you want, inclusive.
-2. Choose dates with the calendar icons or enter **DD/MM/YY**. For example, `04/05/27` means 4 May 2027. You can also type `040527`. The two-digit year refers to 2000–2099. A range can span at most 92 calendar days, including skipped days.
-3. Select any combination of breakfast, lunch, snacks and dinner. Leave **Also change days I've already booked** off to preserve existing bookings. Turning it on replaces the meal choices on eligible booked days.
-4. Read the preview. Sundays, closed dates and days without a usable menu are skipped. On days with limited availability only the available choices are booked.
-5. Check the count on the booking button and confirm once. Each date saves separately. Review the result and **My Orders** before retrying any failed days.
+1. Open **Book a date range** on the calendar. Choose **From** and **To**. Both dates count toward the 92-day limit.
+2. Pick dates on the calendar or type **DD/MM/YY**. Both `04/05/27` and `040527` mean 4 May 2027.
+3. Select breakfast, lunch, snacks or dinner. Leave **Also change days I've already booked** off to keep existing orders. Turning it on replaces those choices on eligible dates.
+4. Review the preview. The app skips Sundays, closed dates and dates without a menu. It only books available meals.
+5. Confirm once. Each day saves separately. Check the results and **My Orders** while online before retrying any missed dates.
 
 ### Canteen administration
 
-| Task | How to do it |
+| Task | What to do |
 | --- | --- |
-| Set the recurring menu | Open **Default Menu**, select the weekday, enter items under the relevant meals and save. Check an upcoming date without an override. |
-| Change one date | Open **Menu**, choose the date, enter the day's meals and save. Reopen that date to verify the override. Check the employee calendar before announcing the change. |
-| Set the cutoff | Open **Settings**, enter the previous day's hour (0–23) and minute (0–59), then save. For 8:30 PM use `20` and `30`. Tell employees before shortening a booking window. |
-| Plan quantities | Open **Analytics** to check tomorrow's meal counts. Compare each meal separately. One employee can choose several meals. |
-| Produce a daily report | Open **Reports**, choose the meal date, generate the report and review participant details. Choose **Export CSV** for a spreadsheet. Select a recent report to return to its date. |
-| Review participation | In **Meal Participation**, select the meal date and review employee totals. Download Excel or PDF. Check the full export before sharing it, since the on-screen search can show fewer employees. |
-| Publish an announcement | Open **Announcements**, enter a title and message, check the wording and send. Use the delete control to remove an entry from the list. Already delivered notifications may remain on devices. |
+| Set a weekly menu | In **Default Menu**, choose a weekday, enter the items and save. Check an upcoming date. |
+| Change one day's menu | In **Menu**, choose the date, enter the meals and save. This takes priority over the weekly menu. Check the employee calendar. |
+| Change the deadline | In **Settings**, enter the hour and minute for the previous day. For 8:30 PM enter `20` and `30`. Save and tell employees. |
+| Plan tomorrow's food | Open **Analytics**. Check each meal separately because one person can book several meals. |
+| Save a report | In **Reports**, choose a date, generate the report and select **Export CSV**. Open a recent report to revisit its date. |
+| See who booked | In **Meal Participation**, choose the date and download Excel or PDF. Review the full file before sharing. A search on screen may show fewer people. |
+| Send a notice | In **Announcements**, enter a title and message, review and send. Deleting a notice cannot recall alerts already delivered. |
 
 ### Account management
 
-- **Add an employee**. In **Employee Management**, open the add form. Enter their name, email, employee ID and department. Save and check the directory. If password setup email delivery fails, check whether the account exists before retrying. Use password reset for an existing account.
-- **Import employees**. Open bulk upload, download the CSV template and replace its sample rows. Keep the headers for name, email, employee ID and department. Use unique emails and IDs. Upload the CSV, correct flagged rows and review the valid records before confirming. Compare results with the directory and retry only missing records.
-- **Correct or remove a profile**. Search for the employee, verify their email and employee ID, then open details. Save edits and reopen the profile to check them. For deletion, verify the identity again before confirming. Treat deletion as permanent.
-- **Manage administrators**. Open **Admin Management** to add or remove a canteen administrator. Verify the address before confirming. Removing an admin permanently deletes the login and profile while preserving historical meal records. Use **Meal Participation** for the same reporting workflow described above.
+Super admins can also use **Meal Participation** as described above.
 
-### Run locally
+- **Add one employee** — Open **Employee Management**. Enter the name, email, employee ID and department. Save and check the directory. If the setup email fails, check whether the account exists before trying again. Existing users can reset their password.
+- **Import a list** — Download the CSV template from bulk upload. Keep its headings, replace the sample rows and use unique emails and IDs. Upload, fix flagged rows and review before confirming. Retry only missing records.
+- **Edit or delete** — Search for the employee and check both email and ID. Open the profile, make changes and verify them. Treat deletion as permanent.
+- **Manage admins** — Use **Admin Management** to add or remove a canteen admin. Double-check the email. Removal deletes the login and profile but keeps past meal records.
 
-Use Node.js 22.12 or newer, npm and an isolated Firebase development project. Local servers still talk to the Firebase project you configure. Use test accounts and test data.
+## Run locally
 
-1. From the repository root, enter `madhwa-hackathon`. In Firebase, register a web app, enable Email/Password authentication and create a Firestore database. Review [Firestore rules](madhwa-hackathon/firestore.rules) for the development project. Configure a Web Push certificate for FCM.
-2. Copy [frontend/.env.example](madhwa-hackathon/frontend/.env.example) to `frontend/.env`. Match the web app config fields to the `VITE_FIREBASE_*` entries and put the public Web Push key in `VITE_FIREBASE_VAPID_KEY`.
-3. Copy [server/.env.example](madhwa-hackathon/server/.env.example) to `server/.env`. Set `FIREBASE_WEB_API_KEY` and supply `FIREBASE_SERVICE_ACCOUNT_KEY` as single-line JSON or base64 JSON. Alternatively use application default credentials and `FIREBASE_PROJECT_ID`. Keep credentials out of Git and browser variables.
-4. For an empty project, create the first operator in Firebase Authentication. Copy the UID and create `users/{uid}` in Firestore with the string field `role` set to `super_admin`. After starting both services, sign in and provision an admin and employee through the dashboard. Use the admin account to configure weekday menus.
-5. Run each block in a separate terminal starting at the repository root.
+You need Node.js 22.12 or newer, npm and access to a **test Firebase project**. Changes made on your computer affect the Firebase project you connect to. Use test accounts.
+
+### 1. Set up Firebase once
+
+If your team already has a test project, ask for its settings. Otherwise, register a web app in Firebase, enable Email/Password sign-in, create a Firestore database and set up a Web Push certificate for notifications. Review the [database access rules](madhwa-hackathon/firestore.rules).
+
+Inside `madhwa-hackathon/`, make these two files if they don't already exist.
+
+| Copy from | Save as | What to enter |
+| --- | --- | --- |
+| [Frontend example](madhwa-hackathon/frontend/.env.example) | `frontend/.env` | The Firebase web app values and the public Web Push key in `VITE_FIREBASE_VAPID_KEY` |
+| [Server example](madhwa-hackathon/server/.env.example) | `server/.env` | The web API key in `FIREBASE_WEB_API_KEY` and the service account in `FIREBASE_SERVICE_ACCOUNT_KEY` as single-line JSON or base64 JSON |
+
+Use the same project for both files. **Keep the service account private.** Never put it in the frontend or commit either file to Git. See the [configuration guide](madhwa-hackathon/README.md#configuration) for other ways to supply credentials.
+
+For a new project, create the first user in Firebase Authentication. Copy their user ID (UID). In the Firestore `users` collection, create a document with that ID and add a text field called `role` with the value `super_admin`. After signing in, add an admin and an employee. The admin can then set up the weekly menu.
+
+### 2. Start the app
+
+Open two terminals in the main project folder. Keep both running.
+
+**Terminal 1 — backend**
 
 ~~~sh
 cd madhwa-hackathon/server
@@ -73,17 +84,44 @@ npm ci
 npm run dev
 ~~~
 
+**Terminal 2 — frontend**
+
 ~~~sh
 cd madhwa-hackathon/frontend
 npm ci
 npm run dev
 ~~~
 
-Open the URL printed by Vite. Visit [API health](http://localhost:5001/api/health) and [Firestore readiness](http://localhost:5001/api/v1/ready). The default development API is `http://localhost:5001`. For a different host set `VITE_ADMIN_API_URL` to the origin without `/api` and configure `CORS_ORIGINS` on the server. Restart after environment changes. Restart the API after source changes to recompile TypeScript. Stop each process with Ctrl+C.
+Open the address printed in Terminal 2. On later starts, skip `npm ci` unless dependencies changed. Restart the backend after editing its code. Press Ctrl+C in each terminal to stop.
 
-### Test and troubleshoot
+### 3. Choose how the app gets its data
 
-Run from `madhwa-hackathon/` after installing dependencies.
+In `madhwa-hackathon/frontend/.env`, find this line.
+
+~~~dotenv
+VITE_USE_BACKEND_API=false
+~~~
+
+| Value | What happens |
+| --- | --- |
+| `false` (default) | The browser uses Firestore directly for most tasks and the existing API for others. Use this for the current Vercel site. |
+| `true` | The browser sends those requests to the Node.js server. The server still uses Firebase. |
+
+Leave the other `VITE_USE_BACKEND_` settings blank to follow this switch. Restart the frontend after editing the file. For a hosted site, rebuild and deploy it. See [individual switches](madhwa-hackathon/PHASE8.md#switch-one-feature) to test one feature at a time.
+
+## Test and troubleshoot
+
+Open [server health](http://localhost:5001/api/health) and [database connection](http://localhost:5001/api/v1/ready). Look for `ok` and `ready`.
+
+| Problem | Try this |
+| --- | --- |
+| Wrong dashboard or no access | Check the user's Firebase ID, Firestore profile ID, role and project. |
+| A day is unavailable | Check the deadline, Sunday closure and menu for that day. |
+| The API returns a web page or fails | Check Terminal 1 and the [server routing checks](DEPLOYMENT.md#verify-a-release). |
+| No notifications | Check site permissions, HTTPS or localhost, and the [notification setup](madhwa-hackathon/README.md#verify-notifications). |
+| The old app still appears | Close all app tabs and reopen the site. Check the browser's service worker and cache if needed. |
+
+For automated checks, run these commands from `madhwa-hackathon/` after installing both sets of dependencies.
 
 ~~~sh
 node --test frontend/tests/*.test.mjs
@@ -92,61 +130,8 @@ npm --prefix frontend run build
 npm --prefix server test
 ~~~
 
-For the [Firestore transaction test](madhwa-hackathon/README.md#testing-booking-transactions), install Java 21 and the Firebase CLI. Run the following after the server suite builds the API.
+For more detail, see the [API reference](madhwa-hackathon/README.md), [booking tests](madhwa-hackathon/README.md#testing-booking-transactions) and [Chrome tests](madhwa-hackathon/PHASE8.md#repeat-the-local-chrome-test).
 
-~~~sh
-firebase emulators:exec --only firestore --project demo-canteen-bookings "node --test server/tests/emulator/bookings.test.js"
-~~~
+## Hosting status
 
-In staging, set a menu, book and edit a day, preview a range across Sunday, confirm it, then cancel one day. Compare **My Orders**, admin counts and exports for the same dates. Verify that employee accounts cannot open admin tools. Test notifications with a dedicated test recipient.
-
-| Symptom | Check |
-| --- | --- |
-| Login succeeds but the dashboard fails | Match Auth UID and Firestore profile ID, role and Firebase project. Check browser permissions errors against the deployed rules. |
-| A day is unavailable | Check Sunday, cutoff and menu availability. For weekday defaults the lookup order is `menus/default`, `defaultMenu/config`, then `dailyStaples/config`. |
-| API fails or returns HTML | Check the server terminal, API origin and proxy routing. See the [deployment checks](DEPLOYMENT.md#verify-a-release). |
-| Notifications are missing | Check site permission, HTTPS or localhost, public VAPID key and messaging service worker registration in the browser. |
-| A prior build still appears | Reload after closing other app tabs. Check the active service worker and cached assets in browser developer tools. |
-
-## Backend migration
-
-Development continues on `backend/overhaul`. Vercel remains the production host. The standalone API has been tested locally with Firebase. Deployment to a company staging server is pending.
-
-| Phase | Progress |
-| --- | --- |
-| 1. Server foundation | Express and TypeScript startup, configuration validation, health and readiness checks, request logging, graceful shutdown and compatibility with the eight original POST routes |
-| 2. Identity and access | Shared Firebase token verification, role checks, revoked and disabled account handling, and the `/api/v1/auth/me` and `/api/v1/auth/session` endpoints |
-| 3. User management | Super admin directory, versioned account operations, transactional profile and audit writes, and recovery tests |
-| 4. Menus and settings | Standalone API for daily and weekday menus and deadline settings. Calendar, editor and reports now use the same default document priority. |
-| 5. Employee bookings | Standalone employee reads, creation, edits, cancellation, bulk preview and execution. Transactions recheck deadlines and availability. Version checks protect against stale edits. |
-| 6. Reports and analytics | Express dashboard totals, employee participation, saved daily reports and paginated history. React continues to render PDF, CSV and Excel exports. |
-| 7. Notifications and announcements | Device registration and removal, shared delivery limits, post-commit notifications and announcement APIs. Real-device FCM verification remains pending. |
-| 8. React integration | Global and per-feature API switches. Both modes tested locally in Chrome with Firebase emulators. Staging verification pending. |
-| 9. Ubuntu deployment | [Native systemd and Nginx templates](madhwa-hackathon/deploy/ubuntu/) and release checks prepared. [Staging installation](DEPLOYMENT.md#deploy-to-a-company-server), reboot and rollback tests pending. |
-
-See the [reports API guide](madhwa-hackathon/README.md#standalone-reports-and-analytics-api) for the role matrix, emulator test and steps to reconcile the same meal date across all views. Verify with staging data before switching the React screens.
-
-Use the [Phase 8 guide](madhwa-hackathon/PHASE8.md) to repeat the Chrome tests and resume at staging verification. For Express staging, set `VITE_USE_BACKEND_API=true` in the frontend build environment. Blank feature overrides inherit this setting. Restart Vite or rebuild and redeploy to apply changes. For Vercel or full rollback, use `false` and clear every override.
-
-### Resuming development
-
-1. Check `git status -sb` and `git log -3 --oneline`. Keep any unfinished work on the same branch.
-2. Follow the [setup guide](madhwa-hackathon/README.md). Run `npm ci` on a fresh checkout and `npm test` in `madhwa-hackathon/server`. Tests use simulated Firebase services.
-3. Use an isolated staging project for account mutations. Verify the Firebase project, server credentials and password setup email key before switching traffic.
-
-The [booking API guide](madhwa-hackathon/README.md#standalone-employee-booking-api) covers the new contracts and isolated transaction test. Live checks used read-only directory, menu and settings requests. Verify booking and account writes on staging before switching callers. The updated browser calendar still needs a staging smoke test. Node may print a `punycode` deprecation warning from a transitive Firebase dependency.
-
-The default and rollback modes require direct Firestore access. Keep existing rules in place through staging verification. LDAP and database replacement remain deferred.
-
-## Repository layout
-
-All application paths below are relative to `madhwa-hackathon/`.
-
-- `frontend/` contains the React/Vite PWA and the FCM service worker.
-- `api/` contains Vercel endpoints for identity, user management and notifications.
-- `server/src/` contains the standalone Express application, middleware and TypeScript startup code.
-- `server/core/` contains Firebase Admin SDK logic shared by Express and Vercel.
-- `server/tests/` contains API contract and authorization tests.
-- `firebase.json` selects `firestore.rules` and the callable functions in `functions/`.
-
-On-premises hosting and LDAP sign-in are future requirements.
+Vercel runs the live site. Both app modes have passed local browser tests. The [Ubuntu setup](DEPLOYMENT.md#deploy-to-a-company-server) still needs testing on a separate server before anyone moves the live site. Firebase handles sign-in, data storage and notifications in both modes. LDAP sign-in is planned for later.
