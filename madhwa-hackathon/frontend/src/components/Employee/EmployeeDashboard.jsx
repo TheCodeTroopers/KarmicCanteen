@@ -3,6 +3,7 @@ import { bookingApiEnabled, bookings } from '../../utils/bookingApi';
 // Simple employee home: slim header (deadline + notifications bell), a strip
 // for tomorrow's booking, a one-month calendar and My Orders.
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { Routes, Route, NavLink, Navigate } from 'react-router-dom';
 import { doc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { api } from '../../utils/api';
@@ -17,7 +18,7 @@ import {
   getSelectedMealLabels,
   isCancelledSelection,
 } from '../../utils/mealSelectionUtils';
-import { Clock, CheckCircle2, AlertTriangle, CalendarDays } from 'lucide-react';
+import { Clock, CheckCircle2, AlertTriangle, CalendarDays, History } from 'lucide-react';
 import notificationService from '../../utils/notificationService';
 import { sendEmployeeTestNotification, sendEmployeeEventNotification } from '../../utils/adminApi';
 import MonthlyMealCalendar from './MonthlyMealCalendar';
@@ -341,7 +342,7 @@ const EmployeeDashboard = () => {
   return (
     <div className="employee-dashboard is-simple">
       <header className="simple-header">
-        <h1 className="simple-title">Meal Booking</h1>
+        <h1 className="simple-title">Karmic Canteen</h1>
         <div className="simple-header-right">
           <span className={`deadline-chip ${deadlinePassed ? 'is-closed' : ''}`}>
             <Clock size={14} />
@@ -359,6 +360,24 @@ const EmployeeDashboard = () => {
         </div>
       </header>
 
+      <nav className="employee-subnav" aria-label="Employee sections">
+        <NavLink
+          to="/employee"
+          end
+          className={({ isActive }) => `employee-subnav-link ${isActive ? 'is-active' : ''}`}
+        >
+          <CalendarDays size={16} />
+          <span>Meal Booking</span>
+        </NavLink>
+        <NavLink
+          to="/employee/history"
+          className={({ isActive }) => `employee-subnav-link ${isActive ? 'is-active' : ''}`}
+        >
+          <History size={16} />
+          <span>Meal History</span>
+        </NavLink>
+      </nav>
+
       {offline && (
         <div className="offline-banner">
           <AlertTriangle size={16} style={{ marginRight: '6px', verticalAlign: 'middle' }} />
@@ -375,38 +394,54 @@ const EmployeeDashboard = () => {
         </div>
       )}
 
-      <div className="tomorrow-strip">
-        <div className="tomorrow-strip-info">
-          <span className="tomorrow-label">
-            <CalendarDays size={15} /> Tomorrow · {formatShortDate(tomorrowStr)}
-          </span>
-          {tomorrowStatus}
-        </div>
-        {tomorrowAction && (
-          <button
-            type="button"
-            className="tomorrow-action-btn"
-            onClick={openTomorrow}
-          >
-            {tomorrowAction}
-          </button>
-        )}
-      </div>
+      <Routes>
+        <Route
+          index
+          element={
+            <>
+              {!isTomorrowSunday && (
+                <div className="tomorrow-strip">
+                  <div className="tomorrow-strip-info">
+                    <span className="tomorrow-label">
+                      <CalendarDays size={15} /> Tomorrow · {formatShortDate(tomorrowStr)}
+                    </span>
+                    {tomorrowStatus}
+                  </div>
+                  {tomorrowAction && (
+                    <button
+                      type="button"
+                      className="tomorrow-action-btn"
+                      onClick={openTomorrow}
+                    >
+                      {tomorrowAction}
+                    </button>
+                  )}
+                </div>
+              )}
 
-      <MonthlyMealCalendar
-        selectedDate={tomorrowStr}
-        openRequest={openRequest}
-        onBookingChanged={refreshBookings}
-        refreshTrigger={ordersRefreshTrigger}
-      />
-
-      <MyOrders
-        deadlineHour={deadlineHour}
-        deadlineMinute={deadlineMinute}
-        onOrderCancelled={refreshBookings}
-        onOrderUpdated={refreshBookings}
-        refreshTrigger={ordersRefreshTrigger}
-      />
+              <MonthlyMealCalendar
+                selectedDate={tomorrowStr}
+                openRequest={openRequest}
+                onBookingChanged={refreshBookings}
+                refreshTrigger={ordersRefreshTrigger}
+              />
+            </>
+          }
+        />
+        <Route
+          path="history"
+          element={
+            <MyOrders
+              deadlineHour={deadlineHour}
+              deadlineMinute={deadlineMinute}
+              onOrderCancelled={refreshBookings}
+              onOrderUpdated={refreshBookings}
+              refreshTrigger={ordersRefreshTrigger}
+            />
+          }
+        />
+        <Route path="*" element={<Navigate to="/employee" replace />} />
+      </Routes>
 
       {showDeadlineWarning && (
         <div className="popup-overlay" onClick={() => setShowDeadlineWarning(false)}>

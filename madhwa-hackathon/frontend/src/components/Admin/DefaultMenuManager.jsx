@@ -30,9 +30,12 @@ import {
   Save,
   UtensilsCrossed,
   Sparkles,
-  CalendarOff,
-  X
+  X,
+  Trash2,
+  Copy,
+  CalendarDays
 } from 'lucide-react';
+import MenuManager from './MenuManager';
 import './DefaultMenuManager.css';
 
 const MEAL_TYPES = [
@@ -97,10 +100,12 @@ const normalizeMealGroup = (menuObj) => ({
 });
 
 const DefaultMenuManager = () => {
+  const [editorMode, setEditorMode] = useState('weekly'); // 'weekly' | 'date'
   const [selectedDay, setSelectedDay] = useState('monday');
   const [weeklyMenus, setWeeklyMenus] = useState(createEmptyWeekdays);
   const [configuredDays, setConfiguredDays] = useState(() => new Set());
   const [legacyMenu, setLegacyMenu] = useState(createEmptyMenu);
+  const [confirmAction, setConfirmAction] = useState(null); // null | 'apply-all' | 'clear-day' | 'clear-all'
   const [currentItem, setCurrentItem] = useState({
     breakfast: '',
     lunch: '',
@@ -187,6 +192,31 @@ const DefaultMenuManager = () => {
     if (!hasAnyMealItems(legacyMenu)) return;
     updateSelectedDayMenu(() => normalizeMealGroup(legacyMenu));
     showMessage('info', `Copied legacy default menu into ${WEEKDAY_LABELS[selectedDay]}. Click Save to persist.`);
+  };
+
+  const handleConfirmBulkAction = () => {
+    if (confirmAction === 'apply-all') {
+      const source = normalizeMealGroup(weeklyMenus[selectedDay] || createEmptyMenu());
+      setWeeklyMenus(
+        WEEKDAY_KEYS.reduce((acc, day) => {
+          acc[day] = normalizeMealGroup(source);
+          return acc;
+        }, {})
+      );
+      setConfiguredDays(new Set(WEEKDAY_KEYS));
+      showMessage('info', `Applied ${WEEKDAY_LABELS[selectedDay]}'s menu to all days (Mon–Sat). Click Save Weekly Menus to persist.`);
+    } else if (confirmAction === 'clear-day') {
+      updateSelectedDayMenu(() => createEmptyMenu());
+      setCurrentItem({ breakfast: '', lunch: '', snacks: '', dinner: '' });
+      showMessage('info', `Cleared ${WEEKDAY_LABELS[selectedDay]}'s menu. Click Save Weekly Menus to persist.`);
+    } else if (confirmAction === 'clear-all') {
+      setWeeklyMenus(createEmptyWeekdays());
+      setLegacyMenu(createEmptyMenu());
+      setConfiguredDays(new Set(WEEKDAY_KEYS));
+      setCurrentItem({ breakfast: '', lunch: '', snacks: '', dinner: '' });
+      showMessage('info', 'Cleared all weekday menus (Mon–Sat). Click Save Weekly Menus to persist.');
+    }
+    setConfirmAction(null);
   };
 
   const handleAddItem = (mealType) => {
@@ -295,12 +325,15 @@ const DefaultMenuManager = () => {
     );
   };
 
+  const getTotalAllDaysItems = () =>
+    WEEKDAY_KEYS.reduce((sum, day) => sum + getDayTotalItems(day), 0);
+
   const isUsingLegacyFallback =
     !configuredDays.has(selectedDay) &&
     getDayTotalItems(selectedDay) === 0 &&
     hasAnyMealItems(legacyMenu);
 
-  if (loading) {
+  if (loading && editorMode === 'weekly') {
     return (
       <div className="default-menu-manager loading">
         <div className="spinner"></div>
@@ -311,26 +344,85 @@ const DefaultMenuManager = () => {
 
   return (
     <div className="default-menu-manager">
-      <div className="manager-header">
-        <div className="header-info">
-          <h2>
-            <UtensilsCrossed size={22} style={{ color: 'var(--accent-primary)', verticalAlign: 'middle', marginRight: '8px' }} />
-            Weekly Default Menu Management
-          </h2>
-          <p className="subtitle">
-            Configure recurring menus for Monday–Saturday. Each weekday repeats automatically throughout the year.
-          </p>
-        </div>
-
+      <div className="menu-mode-switch" role="tablist" aria-label="Menu editor mode">
         <button
-          className="btn btn-primary save-btn"
-          onClick={handleSave}
-          disabled={saving}
+          type="button"
+          role="tab"
+          aria-selected={editorMode === 'weekly'}
+          className={`menu-mode-btn ${editorMode === 'weekly' ? 'active' : ''}`}
+          onClick={() => setEditorMode('weekly')}
         >
-          <Save size={16} style={{ marginRight: '6px' }} />
-          {saving ? 'Saving...' : 'Save Weekly Menus'}
+          <UtensilsCrossed size={16} />
+          <span>Weekly Default (Mon–Sat)</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={editorMode === 'date'}
+          className={`menu-mode-btn ${editorMode === 'date' ? 'active' : ''}`}
+          onClick={() => setEditorMode('date')}
+        >
+          <CalendarDays size={16} />
+          <span>Specific Date Menu</span>
         </button>
       </div>
+
+      {editorMode === 'date' ? (
+        <MenuManager />
+      ) : (
+        <>
+          <div className="manager-header">
+            <div className="header-info">
+              <h2>
+                <UtensilsCrossed size={22} style={{ color: 'var(--accent-primary)', verticalAlign: 'middle', marginRight: '8px' }} />
+                Weekly Default Menu Management
+              </h2>
+              <p className="subtitle">
+                Configure menus for specific days (Mon–Sat), apply one day to all, or switch to Specific Date Menu to override any calendar date.
+              </p>
+            </div>
+
+            <div className="default-menu-header-actions">
+              <button
+                type="button"
+                className="btn btn-secondary menu-utility-btn"
+                onClick={() => setConfirmAction('apply-all')}
+                disabled={saving || getDayTotalItems(selectedDay) === 0}
+                title={`Copy ${WEEKDAY_LABELS[selectedDay]}'s menu to Monday–Saturday`}
+              >
+                <Copy size={15} />
+                <span>Apply to All Days</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary menu-utility-btn is-danger-outline"
+                onClick={() => setConfirmAction('clear-day')}
+                disabled={saving || getDayTotalItems(selectedDay) === 0}
+                title={`Clear all items for ${WEEKDAY_LABELS[selectedDay]}`}
+              >
+                <Trash2 size={15} />
+                <span>Clear {WEEKDAY_LABELS[selectedDay]}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary menu-utility-btn is-danger-outline"
+                onClick={() => setConfirmAction('clear-all')}
+                disabled={saving || (getTotalAllDaysItems() === 0 && !hasAnyMealItems(legacyMenu))}
+                title="Clear all items across Monday–Saturday"
+              >
+                <Trash2 size={15} />
+                <span>Clear All</span>
+              </button>
+              <button
+                className="btn btn-primary save-btn"
+                onClick={handleSave}
+                disabled={saving}
+              >
+                <Save size={16} style={{ marginRight: '6px' }} />
+                {saving ? 'Saving...' : 'Save Weekly Menus'}
+              </button>
+            </div>
+          </div>
 
       {message.text && (
         <div className={`message ${message.type}`}>
@@ -341,7 +433,7 @@ const DefaultMenuManager = () => {
         </div>
       )}
 
-      {/* Weekday Tabs (Monday - Saturday) + Sunday Holiday Indicator */}
+      {/* Weekday Tabs (Monday - Saturday) */}
       <div className="weekday-tabs-bar" role="tablist" aria-label="Weekday Default Menus">
         {WEEKDAY_KEYS.map((dayKey) => {
           const count = getDayTotalItems(dayKey);
@@ -360,14 +452,6 @@ const DefaultMenuManager = () => {
             </button>
           );
         })}
-
-        <div
-          className="weekday-sunday-pill"
-          title="Sunday is a permanent weekly holiday — no menu and no meal booking"
-        >
-          <CalendarOff size={14} />
-          <span>Sunday: Holiday – No Meals</span>
-        </div>
       </div>
 
       <div className="stats-summary">
@@ -462,6 +546,41 @@ const DefaultMenuManager = () => {
           );
         })}
       </div>
+        </>
+      )}
+
+      {confirmAction && (
+        <div className="menu-confirm-overlay" onClick={() => setConfirmAction(null)}>
+          <div className="menu-confirm-card" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <h3>
+              {confirmAction === 'apply-all'
+                ? `Apply ${WEEKDAY_LABELS[selectedDay]}'s menu to all days?`
+                : confirmAction === 'clear-day'
+                  ? `Clear ${WEEKDAY_LABELS[selectedDay]}'s menu?`
+                  : 'Clear all weekday menus?'}
+            </h3>
+            <p>
+              {confirmAction === 'apply-all'
+                ? `This replaces the menu items on Monday–Saturday with ${WEEKDAY_LABELS[selectedDay]}'s current menu. Click Save Weekly Menus afterward to publish.`
+                : confirmAction === 'clear-day'
+                  ? `This removes all Breakfast, Lunch, Snacks, and Dinner items from ${WEEKDAY_LABELS[selectedDay]}. Click Save Weekly Menus afterward to publish.`
+                  : 'This removes all Breakfast, Lunch, Snacks, and Dinner items from Monday–Saturday and clears the legacy default. Click Save Weekly Menus afterward to publish.'}
+            </p>
+            <div className="menu-confirm-actions">
+              <button type="button" className="btn btn-secondary" onClick={() => setConfirmAction(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={confirmAction === 'apply-all' ? 'btn btn-primary' : 'btn btn-danger'}
+                onClick={handleConfirmBulkAction}
+              >
+                {confirmAction === 'apply-all' ? 'Apply to All' : confirmAction === 'clear-day' ? `Clear ${WEEKDAY_LABELS[selectedDay]}` : 'Clear All'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

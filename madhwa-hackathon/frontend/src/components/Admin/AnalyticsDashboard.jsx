@@ -4,21 +4,45 @@ import { api, apiEnabled } from '../../utils/api';
 import { pollApi } from '../../utils/pollApi';
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../../firebase/config';
-import { getLocalDateString } from '../../utils/dateUtils';
+import { getNextWorkingDate, parseLocalDate } from '../../utils/dateUtils';
 import { isMealActive } from '../../utils/mealSelectionUtils';
 import { RefreshCw, Users, CheckCircle2, Utensils, Coffee, Soup, Cookie, ChefHat } from 'lucide-react';
 import './AnalyticsDashboard.css';
 
-const getTomorrowDate = () => {
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  return getLocalDateString(tomorrow);
+const formatShortDateLabel = (dateStr) => {
+  const date = parseLocalDate(dateStr);
+  if (!date) return dateStr;
+  return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+};
+
+const polarToCartesian = (cx, cy, r, angleDeg) => {
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
+  return {
+    x: cx + r * Math.cos(rad),
+    y: cy + r * Math.sin(rad)
+  };
+};
+
+const describeDonutSlice = (cx, cy, outerR, innerR, startAngle, endAngle) => {
+  const outerStart = polarToCartesian(cx, cy, outerR, endAngle);
+  const outerEnd = polarToCartesian(cx, cy, outerR, startAngle);
+  const innerStart = polarToCartesian(cx, cy, innerR, startAngle);
+  const innerEnd = polarToCartesian(cx, cy, innerR, endAngle);
+  const largeArc = endAngle - startAngle > 180 ? 1 : 0;
+  return [
+    `M ${outerStart.x} ${outerStart.y}`,
+    `A ${outerR} ${outerR} 0 ${largeArc} 0 ${outerEnd.x} ${outerEnd.y}`,
+    `L ${innerStart.x} ${innerStart.y}`,
+    `A ${innerR} ${innerR} 0 ${largeArc} 1 ${innerEnd.x} ${innerEnd.y}`,
+    'Z'
+  ].join(' ');
 };
 
 const backend = apiEnabled('ANALYTICS');
 
 const AnalyticsDashboard = () => {
   const poll = useRef(null);
+  const [selectedDate, setSelectedDate] = useState(getNextWorkingDate);
   const [error, setError] = useState('');
   const [analytics, setAnalytics] = useState({
     totalEmployees: 0,
@@ -32,11 +56,12 @@ const AnalyticsDashboard = () => {
   });
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState(new Date());
+  const [hoveredMeal, setHoveredMeal] = useState(null);
+  const [selectedMeal, setSelectedMeal] = useState(null);
 
-  const fetchAnalytics = useCallback(async () => {
+  const fetchAnalytics = useCallback(async (date = selectedDate) => {
     try {
       setLoading(true);
-      const tomorrow = getTomorrowDate();
 
       // Fetch total employees (matches employee and legacy student role in Firestore)
       const usersSnapshot = await getDocs(collection(db, 'users'));
@@ -51,8 +76,8 @@ const AnalyticsDashboard = () => {
       const participatingUsers = new Set();
 
       try {
-        // Fetch tomorrow's meal selections (the day the kitchen is planning for)
-        const selectionsPath = collection(db, 'mealSelections', tomorrow, 'users');
+        // Fetch meal selections for the selected planning date
+        const selectionsPath = collection(db, 'mealSelections', date, 'users');
         const selectionsSnapshot = await getDocs(selectionsPath);
 
         // isMealActive skips cancelled bookings and empty item lists
@@ -76,7 +101,7 @@ const AnalyticsDashboard = () => {
           }
         });
       } catch (error) {
-        console.log('No meal selections found for', tomorrow, error);
+        console.log('No meal selections found for', date, error);
         // Continue with zero counts if no selections exist yet
       }
 
@@ -103,13 +128,13 @@ const AnalyticsDashboard = () => {
       console.error('Error fetching analytics:', error);
       setLoading(false);
     }
-  }, []);
+  }, [selectedDate]);
 
   useEffect(() => {
     if (backend) {
       poll.current = pollApi({
         interval: 300000,
-        read: signal => api('/analytics/dashboard?date=' + getTomorrowDate(), { signal }),
+        read: signal => api('/analytics/dashboard?date=' + selectedDate, { signal }),
         onData(data) {
           setAnalytics(data);
           setLastUpdated(new Date());
@@ -123,11 +148,11 @@ const AnalyticsDashboard = () => {
       });
       return () => poll.current.stop();
     }
-    fetchAnalytics();
+    fetchAnalytics(selectedDate);
     // Refresh every 5 minutes
-    const interval = setInterval(fetchAnalytics, 300000);
+    const interval = setInterval(() => fetchAnalytics(selectedDate), 300000);
     return () => clearInterval(interval);
-  }, [fetchAnalytics]);
+  }, [fetchAnalytics, selectedDate]);
 
   const formatTime = (date) => {
     return date.toLocaleTimeString('en-US', { 
@@ -201,13 +226,31 @@ const AnalyticsDashboard = () => {
           <h2>Analytics Dashboard</h2>
           <span className="last-updated">Last updated: {formatTime(lastUpdated)}</span>
         </div>
-        <button 
-          className="btn btn-secondary refresh-btn" 
-          onClick={backend ? () => poll.current.refresh() : fetchAnalytics}
-          disabled={loading}
-        >
-          <RefreshCw size={16} className="inline-icon" />Refresh
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
+            aria-label="Select analytics date"
+            style={{
+              height: '38px',
+              padding: '0 10px',
+              borderRadius: '8px',
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              color: 'var(--text-primary, #0f172a)',
+              font: 'inherit',
+              fontSize: '14px'
+            }}
+          />
+          <button 
+            className="btn btn-secondary refresh-btn" 
+            onClick={backend ? () => poll.current.refresh() : () => fetchAnalytics(selectedDate)}
+            disabled={loading}
+          >
+            <RefreshCw size={16} className="inline-icon" />Refresh
+          </button>
+        </div>
       </div>
 
       {/* Stats Cards */}
@@ -228,7 +271,7 @@ const AnalyticsDashboard = () => {
           </div>
           <div className="stat-content">
             <div className="stat-value">{analytics.todayParticipants}</div>
-            <div className="stat-label">Tomorrow's Participants</div>
+            <div className="stat-label">Participants · {formatShortDateLabel(selectedDate)}</div>
           </div>
         </div>
 
@@ -238,7 +281,7 @@ const AnalyticsDashboard = () => {
           </div>
           <div className="stat-content">
             <div className="stat-value">{analytics.totalMealsOrdered}</div>
-            <div className="stat-label">Meals Ordered for Tomorrow</div>
+            <div className="stat-label">Meals Ordered · {formatShortDateLabel(selectedDate)}</div>
           </div>
         </div>
       </div>
@@ -262,67 +305,135 @@ const AnalyticsDashboard = () => {
 
       {/* Meal Distribution Chart */}
       <div className="chart-section">
-        <h3>Tomorrow's Meal Distribution</h3>
-        <div className="donut-chart-container">
-          <svg viewBox="0 0 200 200" className="donut-chart">
-            <circle
-              cx="100"
-              cy="100"
-              r="80"
-              fill="none"
-              stroke="#f59e0b"
-              strokeWidth="40"
-              strokeDasharray={`${(analytics.breakfastOrders / analytics.totalMealsOrdered * 502.65) || 0} 502.65`}
-              transform="rotate(-90 100 100)"
-            />
-            <circle
-              cx="100"
-              cy="100"
-              r="80"
-              fill="none"
-              stroke="#10b981"
-              strokeWidth="40"
-              strokeDasharray={`${(analytics.lunchOrders / analytics.totalMealsOrdered * 502.65) || 0} 502.65`}
-              strokeDashoffset={`-${(analytics.breakfastOrders / analytics.totalMealsOrdered * 502.65) || 0}`}
-              transform="rotate(-90 100 100)"
-            />
-            <circle
-              cx="100"
-              cy="100"
-              r="80"
-              fill="none"
-              stroke="#a855f7"
-              strokeWidth="40"
-              strokeDasharray={`${(analytics.snacksOrders / analytics.totalMealsOrdered * 502.65) || 0} 502.65`}
-              strokeDashoffset={`-${((analytics.breakfastOrders + analytics.lunchOrders) / analytics.totalMealsOrdered * 502.65) || 0}`}
-              transform="rotate(-90 100 100)"
-            />
-            <circle
-              cx="100"
-              cy="100"
-              r="80"
-              fill="none"
-              stroke="#6366f1"
-              strokeWidth="40"
-              strokeDasharray={`${(analytics.dinnerOrders / analytics.totalMealsOrdered * 502.65) || 0} 502.65`}
-              strokeDashoffset={`-${((analytics.breakfastOrders + analytics.lunchOrders + analytics.snacksOrders) / analytics.totalMealsOrdered * 502.65) || 0}`}
-              transform="rotate(-90 100 100)"
-            />
-            <circle cx="100" cy="100" r="60" fill="white" />
-            <text x="100" y="110" textAnchor="middle" fontSize="24" fontWeight="bold" fill="#333">
-              {analytics.totalMealsOrdered > 0 ? '100%' : '0%'}
-            </text>
-          </svg>
-        </div>
+        <h3>Meal Distribution · {formatShortDateLabel(selectedDate)}</h3>
+        {(() => {
+          const activeName = hoveredMeal ?? selectedMeal;
+          const activeItem = activeName ? chartData.find((item) => item.name === activeName) : null;
+          const positiveSlices = chartData.filter((item) => item.value > 0);
+          let cursor = 0;
+          const slices = positiveSlices.map((item) => {
+            const sweep = (item.value / analytics.totalMealsOrdered) * 360;
+            const start = cursor;
+            const end = cursor + sweep;
+            cursor = end;
+            return { ...item, start, end, fullCircle: positiveSlices.length === 1 };
+          });
 
-        <div className="chart-legend">
-          {chartData.map((item, index) => (
-            <div key={index} className="legend-item">
-              <span className="legend-color" style={{ background: item.color }}></span>
-              <span className="legend-label">{item.name}</span>
-            </div>
-          ))}
-        </div>
+          const toggleSlice = (name) => {
+            setSelectedMeal((prev) => (prev === name ? null : name));
+          };
+
+          return (
+            <>
+              <div className="donut-chart-container">
+                <svg
+                  viewBox="0 0 216 216"
+                  className="donut-chart"
+                  onMouseLeave={() => setHoveredMeal(null)}
+                >
+                  {slices.length === 0 && (
+                    <circle cx="108" cy="108" r="80" fill="none" stroke="#e2e8f0" strokeWidth="40" />
+                  )}
+                  {slices.map((slice) => {
+                    const isActive = activeName === slice.name;
+                    const isDimmed = Boolean(activeName) && !isActive;
+                    const outerR = isActive ? 105 : 100;
+                    const innerR = 60;
+                    const sharedProps = {
+                      key: slice.name,
+                      className: `donut-slice ${isActive ? 'is-active' : ''} ${isDimmed ? 'is-dimmed' : ''}`,
+                      role: 'button',
+                      tabIndex: 0,
+                      'aria-label': `${slice.name}: ${slice.value} ${slice.value === 1 ? 'meal' : 'meals'} (${slice.percentage}%)`,
+                      onMouseEnter: () => setHoveredMeal(slice.name),
+                      onFocus: () => setHoveredMeal(slice.name),
+                      onBlur: () => setHoveredMeal(null),
+                      onClick: () => toggleSlice(slice.name),
+                      onKeyDown: (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          toggleSlice(slice.name);
+                        }
+                      }
+                    };
+                    if (slice.fullCircle) {
+                      return (
+                        <circle
+                          {...sharedProps}
+                          cx="108"
+                          cy="108"
+                          r={(outerR + innerR) / 2}
+                          fill="none"
+                          stroke={slice.color}
+                          strokeWidth={outerR - innerR}
+                        />
+                      );
+                    }
+                    return (
+                      <path
+                        {...sharedProps}
+                        d={describeDonutSlice(108, 108, outerR, innerR, slice.start, slice.end)}
+                        fill={slice.color}
+                      />
+                    );
+                  })}
+                  <circle
+                    cx="108"
+                    cy="108"
+                    r="58"
+                    fill="white"
+                    onClick={() => setSelectedMeal(null)}
+                    style={{ cursor: selectedMeal ? 'pointer' : 'default' }}
+                  />
+                  <text
+                    x="108"
+                    y="102"
+                    textAnchor="middle"
+                    fontSize="28"
+                    fontWeight="bold"
+                    fill={activeItem ? activeItem.color : '#0f172a'}
+                    style={{ pointerEvents: 'none' }}
+                  >
+                    {activeItem ? activeItem.value : analytics.totalMealsOrdered}
+                  </text>
+                  <text
+                    x="108"
+                    y="122"
+                    textAnchor="middle"
+                    fontSize="12.5"
+                    fontWeight="600"
+                    fill="#64748b"
+                    style={{ pointerEvents: 'none' }}
+                  >
+                    {activeItem
+                      ? `${activeItem.name} · ${activeItem.percentage}%`
+                      : analytics.totalMealsOrdered === 1 ? 'meal' : 'meals'}
+                  </text>
+                </svg>
+              </div>
+
+              <div className="chart-legend">
+                {chartData.map((item) => {
+                  const isActive = activeName === item.name;
+                  return (
+                    <button
+                      key={item.name}
+                      type="button"
+                      className={`legend-item ${isActive ? 'is-active' : ''}`}
+                      onMouseEnter={() => setHoveredMeal(item.name)}
+                      onMouseLeave={() => setHoveredMeal(null)}
+                      onClick={() => toggleSlice(item.name)}
+                      aria-pressed={selectedMeal === item.name}
+                    >
+                      <span className="legend-color" style={{ background: item.color }}></span>
+                      <span className="legend-label">{item.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          );
+        })()}
       </div>
 
       {/* Meal Breakdown */}

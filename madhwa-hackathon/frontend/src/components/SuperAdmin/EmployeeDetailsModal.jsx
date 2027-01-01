@@ -111,7 +111,9 @@ const EmployeeDetailsModal = ({ isOpen, employee, onClose, onEdit }) => {
                   <Shield size={12} />
                   {employee.role ? employee.role.charAt(0).toUpperCase() + employee.role.slice(1) : 'Employee'}
                 </span>
-                <span className="details-status-pill">Active</span>
+                <span className={`details-status-pill ${employee.disabled === true || employee.status === 'inactive' ? 'is-inactive' : ''}`}>
+                  {employee.disabled === true || employee.status === 'inactive' ? 'Inactive' : 'Active'}
+                </span>
               </div>
             </div>
           </div>

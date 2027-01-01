@@ -3,7 +3,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { collection, getDocs, doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { api, apiEnabled } from '../../utils/api';
-import { getLocalDateString, resolveDefaultMenuForDate } from '../../utils/dateUtils';
+import { getNextWorkingDate, resolveDefaultMenuForDate } from '../../utils/dateUtils';
 import {
   isCancelledSelection,
   isMealSelected,
@@ -115,10 +115,8 @@ const ReportsDashboard = () => {
   const itemCounts = useMemo(() => report?.itemCounts ?? countItemsByMeal(report?.participants, menu), [report, menu]);
 
   useEffect(() => {
-    // Set tomorrow as default (since employees select for tomorrow)
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-   setSelectedDate(getLocalDateString(tomorrow));
+    // Default to the next working day (skipping Sunday holiday to Monday)
+    setSelectedDate(getNextWorkingDate());
     const controller = new AbortController();
     fetchAllReports(controller.signal);
     return () => controller.abort();

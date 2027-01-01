@@ -171,6 +171,21 @@
 .donut-chart {
   width: 240px;
   height: 240px;
+  overflow: visible;
+}
+
+.donut-slice {
+  cursor: pointer;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  outline: none;
+}
+
+.donut-slice.is-dimmed {
+  opacity: 0.4;
+}
+
+.donut-slice:focus-visible {
+  filter: drop-shadow(0 0 4px rgba(15, 23, 42, 0.35));
 }
 
 .chart-legend {
@@ -184,6 +199,19 @@
   display: flex;
   align-items: center;
   gap: var(--space-xs);
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.legend-item:hover,
+.legend-item.is-active {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
 }
 
 .legend-color {

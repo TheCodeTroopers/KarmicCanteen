@@ -101,6 +101,8 @@ export function createApp(config: Config, core: Services, ready: () => Promise<b
   post('/api/admin/delete-user', 'accounts', (caller, body) => core.deleteUserAccountCore(caller, body.uid));
   post('/api/admin/update-user', 'accounts', (caller, { uid, ...changes }) =>
     core.updateUserAccountCore(caller, uid, changes));
+  post('/api/admin/set-user-status', 'manageStatus', (caller, body) =>
+    core.setUserStatusCore(caller, body.uid, body.disabled));
   post('/api/admin/bulk-create-users', 'accounts', (caller, body) =>
     core.bulkCreateUserAccountsCore(caller, body.employees ?? body));
 

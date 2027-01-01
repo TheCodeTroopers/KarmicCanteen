@@ -1,7 +1,9 @@
 // src/components/SuperAdmin/EmployeeTable.jsx
-import { Trash2, UserX, Mail, IdCard, Building, Calendar, Edit3 } from 'lucide-react';
+import { Trash2, UserX, Mail, IdCard, Building, Calendar, Edit3, Ban, CheckCircle2 } from 'lucide-react';
 
-const EmployeeTable = ({ employees, onSelectEmployee, onInitiateEdit, onInitiateDelete }) => {
+const isUserInactive = (user) => user?.disabled === true || user?.status === 'inactive';
+
+const EmployeeTable = ({ employees, onSelectEmployee, onInitiateEdit, onInitiateDelete, onToggleStatus }) => {
   if (employees.length === 0) {
     return (
       <div className="empty-employee-state">
@@ -55,15 +57,18 @@ const EmployeeTable = ({ employees, onSelectEmployee, onInitiateEdit, onInitiate
             <th>Email</th>
             <th>Employee ID</th>
             <th>Department</th>
+            <th>Status</th>
             <th>Created</th>
             <th className="th-actions">Actions</th>
           </tr>
         </thead>
         <tbody>
-          {employees.map((emp) => (
+          {employees.map((emp) => {
+            const inactive = isUserInactive(emp);
+            return (
             <tr
               key={emp.id}
-              className="employee-row clickable-row"
+              className={`employee-row clickable-row ${inactive ? 'is-inactive' : ''}`}
               onClick={() => onSelectEmployee && onSelectEmployee(emp)}
               title="Click to view details"
             >
@@ -106,6 +111,11 @@ const EmployeeTable = ({ employees, onSelectEmployee, onInitiateEdit, onInitiate
                   <span className="text-muted">General</span>
                 )}
               </td>
+              <td className="td-status">
+                <span className={`details-status-pill ${inactive ? 'is-inactive' : ''}`}>
+                  {inactive ? 'Inactive' : 'Active'}
+                </span>
+              </td>
               <td className="td-created">
                 <div className="table-cell-icon-text table-date-text">
                   <Calendar size={13} className="cell-icon" />
@@ -128,6 +138,21 @@ const EmployeeTable = ({ employees, onSelectEmployee, onInitiateEdit, onInitiate
                     <span className="btn-action-text">Edit</span>
                   </button>
                 )}
+                {onToggleStatus && (
+                  <button
+                    type="button"
+                    className={`btn-action-status ${inactive ? 'is-activate' : 'is-block'}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleStatus(emp);
+                    }}
+                    title={inactive ? `Activate ${emp.name || emp.email}` : `Block ${emp.name || emp.email}`}
+                    aria-label={inactive ? `Activate ${emp.name || emp.email}` : `Block ${emp.name || emp.email}`}
+                  >
+                    {inactive ? <CheckCircle2 size={14} /> : <Ban size={14} />}
+                    <span className="btn-action-text">{inactive ? 'Activate' : 'Block'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn-action-delete"
@@ -143,7 +168,8 @@ const EmployeeTable = ({ employees, onSelectEmployee, onInitiateEdit, onInitiate
                 </button>
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>

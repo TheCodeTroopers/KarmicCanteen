@@ -1,14 +1,14 @@
 // src/components/Admin/AdminDashboard.jsx
 import { useState, useEffect } from 'react';
 import { Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom';
-import { Settings, BarChart3, UtensilsCrossed, TrendingUp, Megaphone, Settings2, Coffee, Users, Bell } from 'lucide-react';
+import { Settings, BarChart3, TrendingUp, Megaphone, Settings2, Coffee, Users, Bell, UserCog } from 'lucide-react';
 import notificationService from '../../utils/notificationService';
 import AnalyticsDashboard from './AnalyticsDashboard';
-import MenuManager from './MenuManager';
 import ReportsDashboard from './ReportsDashboard';
 import AdminSettings from './AdminSettings';
 import FestivalAnnouncements from './FestivalAnnouncements';
 import DefaultMenuManager from './DefaultMenuManager';
+import EmployeeStatusManager from './EmployeeStatusManager';
 import MealParticipationReport from '../Shared/MealParticipationReport';
 import './AdminDashboard.css';
 
@@ -134,12 +134,6 @@ const AdminDashboard = () => {
           <BarChart3 size={16} /> Analytics
         </NavLink>
         <NavLink
-          to="/admin/menu"
-          className={({ isActive }) => isActive ? 'tab active' : 'tab'}
-        >
-          <UtensilsCrossed size={16} /> Menu
-        </NavLink>
-        <NavLink
           to="/admin/default-menu"
           className={({ isActive }) => isActive ? 'tab active' : 'tab'}
         >
@@ -150,6 +144,12 @@ const AdminDashboard = () => {
           className={({ isActive }) => isActive ? 'tab active' : 'tab'}
         >
           <Users size={16} /> Meal Participation
+        </NavLink>
+        <NavLink
+          to="/admin/employees"
+          className={({ isActive }) => isActive ? 'tab active' : 'tab'}
+        >
+          <UserCog size={16} /> Employees
         </NavLink>
         <NavLink
           to="/admin/reports"
@@ -175,10 +175,11 @@ const AdminDashboard = () => {
         <Routes>
           <Route index element={<Navigate to="analytics" replace />} />
           <Route path="analytics" element={<AnalyticsDashboard />} />
-          <Route path="menu" element={<MenuManager />} />
+          <Route path="menu" element={<Navigate to="/admin/default-menu" replace />} />
           <Route path="default-menu" element={<DefaultMenuManager />} />
           <Route path="reports" element={<ReportsDashboard />} />
           <Route path="meal-participation" element={<MealParticipationReport />} />
+          <Route path="employees" element={<EmployeeStatusManager />} />
           <Route path="announcements" element={<FestivalAnnouncements />} />
           <Route path="settings" element={<AdminSettings />} />
           <Route path="*" element={<Navigate to="/admin/analytics" replace />} />

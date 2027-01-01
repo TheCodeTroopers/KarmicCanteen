@@ -15,6 +15,7 @@ class AppError extends Error {
 const permissions = {
   session: ['employee', 'admin', 'super_admin'],
   accounts: ['super_admin'],
+  manageStatus: ['admin', 'super_admin'],
   ownBookings: ['employee'],
   manageMenus: ['admin'],
   announcements: ['admin'],
@@ -49,8 +50,11 @@ function firebaseIdentityProvider(admin) {
       throw new AppError(401, 'unauthenticated', 'Invalid or expired authentication token.');
     }
 
-    // Read on every request so a role change takes effect without a new token.
+    // Read on every request so a role change or deactivation takes effect without a new token.
     const profile = await admin.firestore().collection('users').doc(decoded.uid).get();
+    if (profile.exists && (profile.get('disabled') === true || profile.get('status') === 'inactive')) {
+      throw new AppError(403, 'permission-denied', 'Your account has been deactivated. Contact an administrator.');
+    }
     const stored = profile.exists && profile.get('role');
     const role = stored === 'student' ? 'employee' : stored;
     if (!permissions.session.includes(role)) {

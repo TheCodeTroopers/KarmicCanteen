@@ -14,10 +14,13 @@ function validateUid(uid) {
 
 function profile(doc) {
   if (!doc.exists) throw new AppError(404, 'not-found', 'User profile not found.');
-  const { name, email, employeeId, department, role, createdAt, updatedAt } = doc.data();
+  const { name, email, employeeId, department, role, disabled, status, createdAt, updatedAt } = doc.data();
+  const isInactive = disabled === true || status === 'inactive';
   return {
     uid: doc.id, name: name || '', email: email || '', employeeId: employeeId || '',
     department: department || '', role: role === 'student' ? 'employee' : role ?? null,
+    disabled: isInactive,
+    status: isInactive ? 'inactive' : 'active',
     createdAt: createdAt?.toDate?.() ?? createdAt ?? null,
     updatedAt: updatedAt?.toDate?.() ?? updatedAt ?? null
   };

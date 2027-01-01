@@ -11,7 +11,8 @@ import { sendEmployeeEventNotification } from '../../utils/adminApi';
 import {
   CheckCircle2, XCircle,
   Coffee, Soup, Cookie, ChefHat, RefreshCw, Lock, AlertTriangle,
-  Utensils, X, Pencil
+  Utensils, X, Pencil, Info, Clock, CalendarDays,
+  Search, ChevronLeft, ChevronRight, ArrowUpDown
 } from 'lucide-react';
 import { MAX_RANGE_DAYS } from '../../utils/bulkBooking';
 import './MyOrders.css';
@@ -75,6 +76,25 @@ const toMealPreferences = (data = {}) => ({
   dinner: toMealPreference(data.dinner),
 });
 
+const formatDateTime = (value) => {
+  if (!value) return null;
+  let date = null;
+  if (value instanceof Date) date = value;
+  else if (typeof value?.toDate === 'function') date = value.toDate();
+  else if (typeof value === 'object' && typeof value.seconds === 'number') date = new Date(value.seconds * 1000);
+  else date = new Date(value);
+
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return null;
+  return date.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+};
+
 const getDismissedOrdersKey = (uid) => `dismissed_orders_${uid || 'anonymous'}`;
 
 const loadDismissedOrders = (uid) => {
@@ -98,14 +118,20 @@ const MyOrders = ({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [cancellingDate, setCancellingDate] = useState(null);
-  const [activeTab, setActiveTab] = useState('upcoming'); // 'upcoming' | 'past' | 'all'
-  const [showAllOrders, setShowAllOrders] = useState(false);
+  const [activeTab, setActiveTab] = useState('all'); // 'all' | 'upcoming' | 'past' | 'cancelled'
+  const [searchQuery, setSearchQuery] = useState('');
+  const [mealFilter, setMealFilter] = useState('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [sortOrder, setSortOrder] = useState('desc'); // 'desc' | 'asc'
+  const [pageSize, setPageSize] = useState(10);
+  const [currentPage, setCurrentPage] = useState(1);
   const [bannerMessage, setBannerMessage] = useState({ type: '', text: '' });
   const [offline, setOffline] = useState(false);
-  const [showExtendedHistory, setShowExtendedHistory] = useState(false);
   const [dismissedDates, setDismissedDates] = useState(() => loadDismissedOrders(currentUser?.uid));
   const [orderToRemove, setOrderToRemove] = useState(null);
   const [orderToCancel, setOrderToCancel] = useState(null);
+  const [selectedOrder, setSelectedOrder] = useState(null);
 
   // Ref that is true while a cancellation Firestore write is in progress.
   // Any fetchOrders() triggered during this window is skipped — the optimistic
@@ -126,7 +152,7 @@ const MyOrders = ({
     setDismissedDates(loadDismissedOrders(currentUser?.uid));
   }, [currentUser?.uid]);
 
-  const fetchOrders = useCallback(async (isManualRefresh = false, extended = showExtendedHistory) => {
+  const fetchOrders = useCallback(async (isManualRefresh = false) => {
     // Skip re-fetch while a cancellation write is still in progress to prevent
     // a stale Firestore read from overwriting the optimistic UI update.
     if (cancellingRef.current && !isManualRefresh) return;
@@ -144,9 +170,8 @@ const MyOrders = ({
     try {
       const datesToScan = [];
       const today = new Date();
+      const pastDaysCount = 90;
 
-      // Scan past days: 14 days standard, or 30 days if extended
-      const pastDaysCount = extended ? 30 : 14;
       for (let i = pastDaysCount; i >= 1; i--) {
         const d = new Date(today);
         d.setDate(today.getDate() - i);
@@ -202,6 +227,8 @@ const MyOrders = ({
             date: dateStr,
             status: effectiveStatus,
             timestamp: data.timestamp || null,
+            updatedAt: data.updatedAt || null,
+            modified: Boolean(data.modified),
             cancelledAt: data.cancelledAt || data.cancellationTimestamp || null,
             cancellationTimestamp: data.cancellationTimestamp || data.cancelledAt || null,
             cancellationDate: data.cancellationDate || null,
@@ -229,7 +256,7 @@ const MyOrders = ({
     }
   // Use uid string (not the whole currentUser object) so the callback reference
   // only changes when the user actually logs in/out — not on every Auth token refresh.
-  }, [currentUser?.uid, showExtendedHistory]);
+  }, [currentUser?.uid]);
 
   // Initial load and when the user changes
   useEffect(() => {
@@ -257,6 +284,15 @@ const MyOrders = ({
       return () => clearTimeout(timer);
     }
   }, [bannerMessage]);
+
+  useEffect(() => {
+    if (!selectedOrder) return;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setSelectedOrder(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedOrder]);
 
   const todayStr = getLocalDateString();
   const tomorrow = new Date();
@@ -418,6 +454,11 @@ const MyOrders = ({
   };
 
   const handleConfirmRemove = (dateStr) => {
+    if (dateStr < todayStr) {
+      setOrderToRemove(null);
+      setBannerMessage({ type: 'error', text: 'Past orders cannot be removed.' });
+      return;
+    }
     const next = new Set(dismissedDates);
     next.add(dateStr);
     setDismissedDates(next);
@@ -511,6 +552,7 @@ const MyOrders = ({
             meals: displayMeals,
             totalItemsCount: totalItems,
             updatedAt,
+            modified: true,
             rawDoc: updatedDoc,
           }
         : order
@@ -545,46 +587,114 @@ const MyOrders = ({
     return !(isCancelled && dismissedDates.has(order.date));
   });
 
-  // Group and sort orders
-  // Upcoming: future/today orders that are NOT cancelled (cancelled ones move to All only)
-  const upcomingOrders = visibleOrders
-    .filter(order => {
-      const isCancelled = order.status === 'Cancelled' || order.status === 'cancelled';
-      return order.date >= todayStr && !isCancelled;
+  // Summary counts for tabs and cards
+  const isOrderCancelled = (order) => order.status === 'Cancelled' || order.status === 'cancelled';
+  const upcomingOrders = visibleOrders.filter((order) => order.date >= todayStr && !isOrderCancelled(order));
+  const pastOrders = visibleOrders.filter((order) => order.date < todayStr && !isOrderCancelled(order));
+  const cancelledOrders = visibleOrders.filter(isOrderCancelled);
+
+  // Apply tab, meal, date range, search and sort filters
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredOrders = visibleOrders
+    .filter((order) => {
+      if (activeTab === 'upcoming' && !(order.date >= todayStr && !isOrderCancelled(order))) return false;
+      if (activeTab === 'past' && !(order.date < todayStr && !isOrderCancelled(order))) return false;
+      if (activeTab === 'cancelled' && !isOrderCancelled(order)) return false;
+      if (mealFilter !== 'all' && !(order.meals?.[mealFilter] || []).length) return false;
+      if (dateFrom && order.date < dateFrom) return false;
+      if (dateTo && order.date > dateTo) return false;
+      if (normalizedQuery) {
+        const mealText = MEAL_KEYS
+          .filter((key) => (order.meals?.[key] || []).length > 0)
+          .map((key) => `${MEAL_LABELS[key]} ${(order.meals[key] || []).join(' ')}`)
+          .join(' ')
+          .toLowerCase();
+        const haystack = `${order.date} ${formatDate(order.date)} ${mealText} ${order.status}`.toLowerCase();
+        if (!haystack.includes(normalizedQuery)) return false;
+      }
+      return true;
     })
-    .sort((a, b) => a.date.localeCompare(b.date)); // Earliest upcoming first
+    .sort((a, b) => sortOrder === 'asc'
+      ? a.date.localeCompare(b.date)
+      : b.date.localeCompare(a.date));
 
-  // Past: orders with a past date (including cancelled past orders)
-  const pastOrders = visibleOrders
-    .filter(order => order.date < todayStr)
-    .sort((a, b) => b.date.localeCompare(a.date)); // Most recent past first
+  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * pageSize;
+  const shownOrders = filteredOrders.slice(startIndex, startIndex + pageSize);
+  const hasActiveFilters = activeTab !== 'all' || mealFilter !== 'all' || Boolean(dateFrom) || Boolean(dateTo) || Boolean(normalizedQuery);
 
-  // All: every visible order (including cancelled future orders)
-  const allOrders = [...visibleOrders].sort((a, b) => b.date.localeCompare(a.date));
+  const clearFilters = () => {
+    setActiveTab('all');
+    setMealFilter('all');
+    setDateFrom('');
+    setDateTo('');
+    setSearchQuery('');
+    setCurrentPage(1);
+  };
 
-  const displayedOrders = activeTab === 'upcoming'
-    ? upcomingOrders
-    : activeTab === 'past'
-      ? pastOrders
-      : allOrders;
-
-  // Keep the list short; the rest is one tap away
-  const ROWS_SHOWN = 3;
-  const shownOrders = showAllOrders ? displayedOrders : displayedOrders.slice(0, ROWS_SHOWN);
-  const hiddenCount = displayedOrders.length - shownOrders.length;
+  const getPageNumbers = () => {
+    if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1);
+    const pages = [1];
+    const start = Math.max(2, safePage - 1);
+    const end = Math.min(totalPages - 1, safePage + 1);
+    if (start > 2) pages.push('…');
+    for (let i = start; i <= end; i++) pages.push(i);
+    if (end < totalPages - 1) pages.push('…');
+    pages.push(totalPages);
+    return pages;
+  };
 
   const TABS = [
+    { key: 'all', label: 'All', count: visibleOrders.length },
     { key: 'upcoming', label: 'Upcoming', count: upcomingOrders.length },
     { key: 'past', label: 'Past', count: pastOrders.length },
-    { key: 'all', label: 'All', count: allOrders.length },
+    { key: 'cancelled', label: 'Cancelled', count: cancelledOrders.length },
   ];
 
   return (
-    <div className="my-orders-section">
-      <div className="my-orders-card is-slim">
+    <div className="my-orders-section is-history-page">
+      <div className="history-stats-grid" aria-label="Meal booking summary">
+        <div className="history-stat-card">
+          <span className="history-stat-label">Total Bookings</span>
+          <strong className="history-stat-value">{visibleOrders.length}</strong>
+        </div>
+        <div className="history-stat-card is-upcoming">
+          <span className="history-stat-label">Upcoming</span>
+          <strong className="history-stat-value">{upcomingOrders.length}</strong>
+        </div>
+        <div className="history-stat-card is-done">
+          <span className="history-stat-label">Completed</span>
+          <strong className="history-stat-value">{pastOrders.length}</strong>
+        </div>
+        <div className="history-stat-card is-cancelled">
+          <span className="history-stat-label">Cancelled</span>
+          <strong className="history-stat-value">{cancelledOrders.length}</strong>
+        </div>
+      </div>
+
+      <div className="my-orders-card is-slim is-history-card">
         <div className="slim-orders-header">
-          <h2 className="slim-orders-title">My Orders</h2>
-          <div className="slim-orders-tabs" role="tablist" aria-label="Order filter">
+          <div>
+            <h2 className="slim-orders-title">Meal History</h2>
+            <p className="history-subtitle">Track when you booked, updated, or cancelled your meals.</p>
+          </div>
+          <div className="history-header-actions">
+            <button
+              type="button"
+              className={`slim-refresh-btn ${refreshing ? 'spinning' : ''}`}
+              onClick={() => fetchOrders(true)}
+              title="Refresh"
+              aria-label="Refresh meal history"
+              disabled={refreshing || loading}
+            >
+              <RefreshCw size={15} />
+            </button>
+          </div>
+        </div>
+
+        <div className="history-controls">
+          <div className="slim-orders-tabs" role="tablist" aria-label="Order status filter">
             {TABS.map((tab) => (
               <button
                 key={tab.key}
@@ -594,7 +704,7 @@ const MyOrders = ({
                 className={`slim-tab ${activeTab === tab.key ? 'active' : ''}`}
                 onClick={() => {
                   setActiveTab(tab.key);
-                  setShowAllOrders(false);
+                  setCurrentPage(1);
                 }}
               >
                 {tab.label}
@@ -602,16 +712,82 @@ const MyOrders = ({
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            className={`slim-refresh-btn ${refreshing ? 'spinning' : ''}`}
-            onClick={() => fetchOrders(true)}
-            title="Refresh"
-            aria-label="Refresh my orders"
-            disabled={refreshing || loading}
-          >
-            <RefreshCw size={15} />
-          </button>
+
+          <div className="history-filters-row">
+            <div className="history-search-wrap">
+              <Search size={15} className="history-search-icon" />
+              <input
+                type="search"
+                className="history-search-input"
+                placeholder="Search date, meal, or item…"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
+                aria-label="Search meal history"
+              />
+            </div>
+
+            <select
+              className="history-filter-select"
+              value={mealFilter}
+              onChange={(e) => {
+                setMealFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              aria-label="Filter by meal"
+            >
+              <option value="all">All meals</option>
+              {MEAL_KEYS.map((key) => (
+                <option key={key} value={key}>{MEAL_LABELS[key]}</option>
+              ))}
+            </select>
+
+            <input
+              type="date"
+              className="history-date-input"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={(e) => {
+                setDateFrom(e.target.value);
+                setCurrentPage(1);
+              }}
+              aria-label="From date"
+              title="From date"
+            />
+            <input
+              type="date"
+              className="history-date-input"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                setCurrentPage(1);
+              }}
+              aria-label="To date"
+              title="To date"
+            />
+
+            <button
+              type="button"
+              className="history-sort-btn"
+              onClick={() => {
+                setSortOrder((prev) => prev === 'desc' ? 'asc' : 'desc');
+                setCurrentPage(1);
+              }}
+              title={`Sort: ${sortOrder === 'desc' ? 'Newest first' : 'Oldest first'}`}
+            >
+              <ArrowUpDown size={14} />
+              <span>{sortOrder === 'desc' ? 'Newest' : 'Oldest'}</span>
+            </button>
+
+            {hasActiveFilters && (
+              <button type="button" className="history-clear-btn" onClick={clearFilters}>
+                Clear
+              </button>
+            )}
+          </div>
         </div>
 
         {bannerMessage.text && (
@@ -629,15 +805,20 @@ const MyOrders = ({
         )}
 
         {loading ? (
-          <p className="slim-orders-empty">Loading your orders…</p>
-        ) : displayedOrders.length === 0 ? (
-          <p className="slim-orders-empty">
-            {activeTab === 'upcoming'
-              ? 'No upcoming orders. Tap a date in the calendar to book.'
-              : activeTab === 'past'
-                ? 'No past orders in the last few weeks.'
-                : 'No orders yet.'}
-          </p>
+          <p className="slim-orders-empty">Loading your meal history…</p>
+        ) : filteredOrders.length === 0 ? (
+          <div className="history-empty-state">
+            <p className="slim-orders-empty">
+              {hasActiveFilters
+                ? 'No bookings match your current filters.'
+                : 'No meal bookings found in this date range.'}
+            </p>
+            {hasActiveFilters && (
+              <button type="button" className="history-clear-btn" onClick={clearFilters}>
+                Reset filters
+              </button>
+            )}
+          </div>
         ) : (
           <ul className="slim-orders-list">
             {shownOrders.map((order) => {
@@ -657,17 +838,41 @@ const MyOrders = ({
               else if (isPastCompleted) status = { label: 'Done', className: 'is-muted' };
               else if (!eligible) status = { label: 'Locked', className: 'is-locked' };
 
+              const bookedLabel = formatDateTime(order.timestamp);
+              const cancelledLabel = formatDateTime(order.cancelledAt)
+                || (order.cancellationDate ? `${formatDate(order.cancellationDate)}${order.cancellationTime ? `, ${order.cancellationTime}` : ''}` : null);
+              const trackingText = isCancelled && cancelledLabel
+                ? `Cancelled ${cancelledLabel}`
+                : bookedLabel
+                  ? `Booked ${bookedLabel}${order.modified ? ' · Edited' : ''}`
+                  : (order.modified ? 'Edited' : null);
+
               return (
                 <li key={order.date} className={`slim-order-row ${isCancelled ? 'is-cancelled' : ''}`}>
-                  <div className="slim-order-date">
-                    <strong>{formatDate(order.date).replace(/, \d{4}$/, '')}</strong>
-                    {(relativeBadge.label === 'Today' || relativeBadge.label === 'Tomorrow') && (
-                      <span className={`relative-badge ${relativeBadge.className}`}>{relativeBadge.label}</span>
-                    )}
-                  </div>
-                  <span className="slim-order-meals">
-                    {mealLabels.length > 0 ? mealLabels.join(', ') : '—'}
-                  </span>
+                  <button
+                    type="button"
+                    className="slim-order-summary"
+                    onClick={() => setSelectedOrder(order)}
+                    aria-label={`View booking details for ${formatDate(order.date)}`}
+                  >
+                    <span className="slim-order-date">
+                      <strong>{formatDate(order.date).replace(/, \d{4}$/, '')}</strong>
+                      {(relativeBadge.label === 'Today' || relativeBadge.label === 'Tomorrow') && (
+                        <span className={`relative-badge ${relativeBadge.className}`}>{relativeBadge.label}</span>
+                      )}
+                    </span>
+                    <span className="slim-order-meta">
+                      <span className="slim-order-meals">
+                        {mealLabels.length > 0 ? mealLabels.join(', ') : '—'}
+                      </span>
+                      {trackingText && (
+                        <span className="slim-order-timestamp">
+                          <Clock size={11} />
+                          {trackingText}
+                        </span>
+                      )}
+                    </span>
+                  </button>
                   <span
                     className={`slim-order-status ${status.className}`}
                     title={!eligible && !isCancelled && !isPastCompleted ? reason : undefined}
@@ -676,6 +881,15 @@ const MyOrders = ({
                     {status.label}
                   </span>
                   <div className="slim-order-actions">
+                    <button
+                      type="button"
+                      className="slim-icon-btn"
+                      onClick={() => setSelectedOrder(order)}
+                      title="View booking details"
+                      aria-label={`View details for ${formatDate(order.date)}`}
+                    >
+                      <Info size={14} />
+                    </button>
                     {eligible && (
                       <>
                         <button
@@ -699,7 +913,7 @@ const MyOrders = ({
                         </button>
                       </>
                     )}
-                    {isCancelled && (
+                    {isCancelled && order.date >= todayStr && (
                       <button
                         type="button"
                         className="slim-icon-btn"
@@ -717,28 +931,227 @@ const MyOrders = ({
           </ul>
         )}
 
-        {(hiddenCount > 0 || showAllOrders) && displayedOrders.length > ROWS_SHOWN && (
-          <button
-            type="button"
-            className="slim-show-more"
-            onClick={() => setShowAllOrders((prev) => !prev)}
-          >
-            {showAllOrders ? 'Show less' : `Show all (${displayedOrders.length})`}
-          </button>
-        )}
+        {!loading && filteredOrders.length > 0 && (
+          <div className="history-pagination">
+            <div className="history-pagination-info">
+              <span>
+                Showing <strong>{startIndex + 1}–{Math.min(startIndex + pageSize, filteredOrders.length)}</strong> of <strong>{filteredOrders.length}</strong>
+              </span>
+              <select
+                className="history-page-size"
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setCurrentPage(1);
+                }}
+                aria-label="Orders per page"
+              >
+                <option value={10}>10 / page</option>
+                <option value={20}>20 / page</option>
+                <option value={50}>50 / page</option>
+              </select>
+            </div>
 
-        {activeTab === 'past' && showAllOrders && !showExtendedHistory && pastOrders.length > 0 && (
-          <button
-            type="button"
-            className="slim-show-more"
-            onClick={() => {
-              setShowExtendedHistory(true);
-            }}
-          >
-            Load older orders (last 30 days)
-          </button>
+            {totalPages > 1 && (
+              <div className="history-pagination-controls" role="navigation" aria-label="Pagination">
+                <button
+                  type="button"
+                  className="history-page-btn"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  aria-label="Previous page"
+                >
+                  <ChevronLeft size={15} />
+                </button>
+                {getPageNumbers().map((page, index) => (
+                  page === '…' ? (
+                    <span key={`ellipsis-${index}`} className="history-page-ellipsis">…</span>
+                  ) : (
+                    <button
+                      key={page}
+                      type="button"
+                      className={`history-page-btn ${safePage === page ? 'is-active' : ''}`}
+                      onClick={() => setCurrentPage(page)}
+                      aria-current={safePage === page ? 'page' : undefined}
+                    >
+                      {page}
+                    </button>
+                  )
+                ))}
+                <button
+                  type="button"
+                  className="history-page-btn"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  aria-label="Next page"
+                >
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+            )}
+          </div>
         )}
       </div>
+
+      {/* Booking Details Modal */}
+      {selectedOrder && (() => {
+        const isCancelled = selectedOrder.status === 'Cancelled' || selectedOrder.status === 'cancelled';
+        const isEmpty = selectedOrder.status === 'empty';
+        const isPastCompleted = !isCancelled && !isEmpty && selectedOrder.date < todayStr;
+        const { eligible } = checkEligibility(selectedOrder);
+        const bookedLabel = formatDateTime(selectedOrder.timestamp);
+        const updatedLabel = formatDateTime(selectedOrder.updatedAt || selectedOrder.rawDoc?.updatedAt);
+        const cancelledLabel = formatDateTime(selectedOrder.cancelledAt)
+          || (selectedOrder.cancellationDate ? `${formatDate(selectedOrder.cancellationDate)}${selectedOrder.cancellationTime ? `, ${selectedOrder.cancellationTime}` : ''}` : null);
+        const selectedMeals = MEAL_KEYS.filter((key) => (selectedOrder.meals?.[key] || []).length > 0);
+
+        let badge = { label: 'Booked', className: 'is-booked' };
+        if (isCancelled) badge = { label: 'Cancelled', className: 'is-cancelled' };
+        else if (isEmpty) badge = { label: 'No meals', className: 'is-muted' };
+        else if (isPastCompleted) badge = { label: 'Done', className: 'is-muted' };
+        else if (!eligible) badge = { label: 'Locked', className: 'is-locked' };
+
+        return (
+          <div className="popup-overlay" onClick={() => setSelectedOrder(null)}>
+            <div
+              className="popup-modal edit-order-modal order-details-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="order-details-title"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="edit-order-header">
+                <div className="edit-order-header-title">
+                  <div className="edit-order-icon-wrap">
+                    <CalendarDays size={20} style={{ color: 'var(--accent-primary)' }} />
+                  </div>
+                  <div>
+                    <h2 id="order-details-title">{formatDate(selectedOrder.date)}</h2>
+                    <p className="edit-order-subtitle">
+                      <span className={`slim-order-status ${badge.className}`}>
+                        {badge.className === 'is-locked' && <Lock size={11} />}
+                        {badge.label}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="edit-order-close-btn"
+                  onClick={() => setSelectedOrder(null)}
+                  aria-label="Close"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="order-details-body">
+                <div className="order-details-section">
+                  <h3>{isCancelled ? 'Previously booked meals' : 'Meals booked'}</h3>
+                  {selectedMeals.length === 0 ? (
+                    <p className="no-items-text">No meals selected.</p>
+                  ) : (
+                    <ul className="order-details-meals">
+                      {selectedMeals.map((key) => {
+                        const MealIcon = MEAL_ICONS[key] || Utensils;
+                        const items = selectedOrder.meals[key] || [];
+                        const showItems = items.length > 0 && !(items.length === 1 && items[0] === 'Interested');
+                        return (
+                          <li key={key} className={`order-details-meal-item ${isCancelled ? 'is-cancelled' : ''}`}>
+                            <MealIcon size={15} className="order-meal-icon" />
+                            <div>
+                              <strong>{MEAL_LABELS[key]}</strong>
+                              {showItems && (
+                                <span className="order-details-meal-items">{items.join(', ')}</span>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="order-details-section">
+                  <h3>Booking timeline</h3>
+                  <dl className="order-details-timeline">
+                    <div>
+                      <dt>Meal date</dt>
+                      <dd>{formatDate(selectedOrder.date)}</dd>
+                    </div>
+                    <div>
+                      <dt>Booked on</dt>
+                      <dd>{bookedLabel || 'Not recorded'}</dd>
+                    </div>
+                    {(updatedLabel || selectedOrder.modified) && (
+                      <div>
+                        <dt>Last updated</dt>
+                        <dd>{updatedLabel || 'Modified (time not recorded)'}</dd>
+                      </div>
+                    )}
+                    {isCancelled && (
+                      <div>
+                        <dt>Cancelled on</dt>
+                        <dd>{cancelledLabel || 'Not recorded'}</dd>
+                      </div>
+                    )}
+                    {selectedOrder.rawDoc?.email && (
+                      <div>
+                        <dt>Account</dt>
+                        <dd>{selectedOrder.rawDoc.email}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </div>
+              </div>
+
+              <div className="edit-order-footer">
+                <div className="edit-total-badge">
+                  <Utensils size={14} />
+                  <span>{selectedMeals.length} of 4 meals</span>
+                </div>
+                <div className="edit-order-actions">
+                  {eligible && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn-modal-cancel"
+                        onClick={() => {
+                          const target = selectedOrder;
+                          setSelectedOrder(null);
+                          setOrderToCancel(target);
+                        }}
+                      >
+                        Cancel Order
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-modal-save"
+                        onClick={() => {
+                          const target = selectedOrder;
+                          setSelectedOrder(null);
+                          handleStartEditOrder(target);
+                        }}
+                      >
+                        Edit Meals
+                      </button>
+                    </>
+                  )}
+                  {!eligible && (
+                    <button
+                      type="button"
+                      className="btn-modal-cancel"
+                      onClick={() => setSelectedOrder(null)}
+                    >
+                      Close
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Confirmation Dialog before cancelling an order */}
       {orderToCancel && (
@@ -849,25 +1262,22 @@ const MyOrders = ({
                 const selected = editSelections[mealKey] === true;
 
                 return (
-                  <div key={mealKey} className="edit-meal-section">
-                    <div className="edit-meal-section-header">
-                      <div className="edit-meal-title">
-                        <MealIcon size={16} className="order-meal-icon" />
-                        <span>{MEAL_LABELS[mealKey]}</span>
-                      </div>
-                      <span className="edit-meal-badge">
-                        {selected ? 'Interested' : 'Not Interested'}
-                      </span>
+                  <div key={mealKey} className={`edit-meal-section is-toggle-row ${selected ? 'is-selected' : ''}`}>
+                    <div className="edit-meal-title">
+                      <MealIcon size={16} className="order-meal-icon" />
+                      <span>{MEAL_LABELS[mealKey]}</span>
                     </div>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: savingEdit ? 'not-allowed' : 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={selected}
-                        onChange={() => handleEditMealToggle(mealKey)}
-                        disabled={savingEdit}
-                      />
-                      <span>{selected ? 'I want this meal' : 'I do not want this meal'}</span>
-                    </label>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={selected}
+                      aria-label={MEAL_LABELS[mealKey]}
+                      className={`meal-toggle-switch ${selected ? 'is-on' : ''}`}
+                      onClick={() => handleEditMealToggle(mealKey)}
+                      disabled={savingEdit}
+                    >
+                      <span className="meal-toggle-thumb" />
+                    </button>
                   </div>
                 );
               })}

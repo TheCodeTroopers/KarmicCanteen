@@ -13,6 +13,7 @@ import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { api, apiEnabled } from '../../utils/api';
 import { pollApi } from '../../utils/pollApi';
+import { getNextWorkingDate } from '../../utils/dateUtils';
 import { createEmptyMealChoices, isCancelledSelection } from '../../utils/mealSelectionUtils';
 import './MealParticipationReport.css';
 
@@ -23,17 +24,6 @@ const MEALS = [
   { key: 'snacks', label: 'Snacks' },
   { key: 'dinner', label: 'Dinner' }
 ];
-
-const getTomorrowDate = () => {
-  const date = new Date();
-  date.setDate(date.getDate() + 1);
-
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-
-  return `${year}-${month}-${day}`;
-};
 
 // The Excel/PDF libraries are large, so they load only when a report is
 // exported or previewed instead of with the app.
@@ -63,7 +53,7 @@ const getEmployeeName = (employee) =>
   'Unnamed employee';
 
 const MealParticipationReport = () => {
-  const [selectedDate, setSelectedDate] = useState(getTomorrowDate);
+  const [selectedDate, setSelectedDate] = useState(getNextWorkingDate);
 
   const [employees, setEmployees] = useState([]);
   const [selectionsByUser, setSelectionsByUser] = useState({});

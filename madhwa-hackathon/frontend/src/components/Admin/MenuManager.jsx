@@ -107,8 +107,7 @@ const MenuManager = () => {
       if (menuApiEnabled) {
         const resolved = await api('/menus/' + date);
         setMenuItems(resolved.menu ?? { breakfast: [], lunch: [], snacks: [], dinner: [] });
-        if (resolved.source === 'holiday') showMessage('error', 'Sunday is a weekly holiday.');
-        else if (['weekday', 'legacy'].includes(resolved.source)) showMessage('info', 'Loaded the default menu. Save to create a date-specific menu.');
+        if (['weekday', 'legacy'].includes(resolved.source)) showMessage('info', 'Loaded the default menu. Save to create a date-specific menu.');
         return;
       }
       const menuRef = doc(db, 'menus', date);
@@ -130,7 +129,6 @@ const MenuManager = () => {
           snacks: [],
           dinner: []
         });
-        showMessage('error', 'Sunday is a weekly holiday (Holiday – No Meals).');
       } else {
         const defaultData = await fetchDefaultMenuDoc();
         const resolved = defaultData ? resolveDefaultMenuForDate(defaultData, date) : null;

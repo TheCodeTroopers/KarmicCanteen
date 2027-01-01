@@ -25,8 +25,20 @@ service cloud.firestore {
       ).data.role;
     }
 
+    function userData() {
+      return get(
+        /databases/$(database)/documents/users/$(request.auth.uid)
+      ).data;
+    }
+
+    function isActiveUser() {
+      return userExists()
+        && (!('disabled' in userData()) || userData().disabled != true)
+        && (!('status' in userData()) || userData().status != 'inactive');
+    }
+
     function hasRole(role) {
-      return userExists() && userRole() == role;
+      return isActiveUser() && userRole() == role;
     }
 
     function isAdmin() {
@@ -256,7 +268,7 @@ service cloud.firestore {
       // New documents must use boolean meal preferences,
       // and only before the booking cutoff.
 
-      allow create: if isSignedIn()
+      allow create: if isActiveUser()
         && request.auth.uid == userId
         && isNotSunday(date)
         && isBeforeBookingCutoff(date)
@@ -267,7 +279,7 @@ service cloud.firestore {
       // only before the booking cutoff.
       // Historical arrays are allowed only when unchanged.
 
-      allow update: if isSignedIn()
+      allow update: if isActiveUser()
         && request.auth.uid == userId
         && isNotSunday(date)
         && isBeforeBookingCutoff(date)

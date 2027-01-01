@@ -685,10 +685,10 @@
   font-weight: 500;
 }
 
-/* Weekday Headings (Sun, Mon, Tue, Wed, Thu, Fri, Sat) */
+/* Weekday Headings (Mon, Tue, Wed, Thu, Fri, Sat) */
 .weekdays-row {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 1.5px;
   margin-bottom: 2px;
   text-align: center;
@@ -706,10 +706,10 @@
   color: #ef4444;
 }
 
-/* Dates Grid (7 columns, correct weekday alignment) */
+/* Dates Grid (6 columns, Mon–Sat weekday alignment) */
 .days-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 2px;
   row-gap: 2px;
 }

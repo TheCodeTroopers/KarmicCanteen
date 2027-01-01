@@ -12,9 +12,13 @@ async function loadRole(user, signal) {
   const key = docCacheKey('users', user.uid);
   if (!apiEnabled('SESSION')) {
     const profile = await getDocWithCache(doc(db, 'users', user.uid), key, {
-      sanitize: data => ({ role: data.role })
+      sanitize: data => ({ role: data.role, disabled: data.disabled === true, status: data.status })
     });
     if (profile.error?.code === 'permission-denied') throw profile.error;
+    if (profile.data?.disabled === true || profile.data?.status === 'inactive') {
+      await clearAccountCache(user.uid);
+      throw new Error('Your account has been deactivated. Contact an administrator.');
+    }
     return normalizeRole(profile.data?.role);
   }
 

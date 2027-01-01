@@ -34,6 +34,16 @@ export const getLocalDateString = (date = new Date()) => {
   return `${year}-${month}-${day}`;
 };
 
+// Returns tomorrow, skipping Sunday (weekly holiday) to Monday.
+export const getNextWorkingDate = (baseDate = new Date()) => {
+  const next = new Date(baseDate);
+  next.setDate(next.getDate() + 1);
+  if (next.getDay() === 0) {
+    next.setDate(next.getDate() + 1);
+  }
+  return getLocalDateString(next);
+};
+
 export const parseLocalDate = (dateStr) => {
   if (!dateStr || typeof dateStr !== 'string') return null;
   const parts = dateStr.split('-').map(Number);

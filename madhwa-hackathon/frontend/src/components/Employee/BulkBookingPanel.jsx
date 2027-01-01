@@ -262,7 +262,6 @@ const BulkBookingPanel = ({
   // Plain-language notes about the days that will be skipped
   const notes = [];
   if (plan) {
-    if (plan.sundays.length) notes.push(`${plural(plan.sundays.length, 'Sunday')} skipped (holiday)`);
     if (plan.closed.length) notes.push(`${plural(plan.closed.length, 'day')} skipped — booking closed (${listDays(plan.closed)})`);
     if (plan.alreadyBooked.length) notes.push(`${plural(plan.alreadyBooked.length, 'day')} already booked, left as they are`);
     const changing = plan.toBook.filter((item) => item.isModified).length;
@@ -294,7 +293,7 @@ const BulkBookingPanel = ({
             <X size={18} />
           </button>
         </div>
-        <p className="booking-pop-deadline">Book the same meals for every day. Sundays are holidays and are skipped.</p>
+        <p className="booking-pop-deadline">Book the same meals for every day.</p>
 
         <div className="bulk-range">
           <BulkDateField label="From" text={fromText} value={from} min={firstBookable}

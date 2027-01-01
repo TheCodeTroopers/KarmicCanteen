@@ -17,6 +17,7 @@ import {
   ClipboardList,
   Eye,
   EyeOff,
+  Ban,
 } from 'lucide-react';
 import {
   collection,
@@ -47,6 +48,8 @@ const SuperAdminDashboard = () => {
   const [showAdminForm, setShowAdminForm] = useState(false);
   const [showAdminPassword, setShowAdminPassword] = useState(false);
   const [adminToRemove, setAdminToRemove] = useState(null);
+  const [userToToggleStatus, setUserToToggleStatus] = useState(null);
+  const [selectedStatus, setSelectedStatus] = useState('All');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -126,6 +129,30 @@ const SuperAdminDashboard = () => {
     }
   };
 
+  const isUserInactive = (user) => user?.disabled === true || user?.status === 'inactive';
+
+  const handleConfirmToggleStatus = async () => {
+    if (!userToToggleStatus || actionLoading) return;
+    const nextDisabled = !isUserInactive(userToToggleStatus);
+    const label = userToToggleStatus.name || userToToggleStatus.email || 'Account';
+    setActionLoading(true);
+    try {
+      await adminApi.setUserStatus({ uid: userToToggleStatus.uid || userToToggleStatus.id, disabled: nextDisabled });
+      directory.current?.refresh();
+      showNotice(
+        'success',
+        nextDisabled
+          ? `"${label}" has been blocked and set to inactive.`
+          : `"${label}" has been reactivated.`
+      );
+      setUserToToggleStatus(null);
+    } catch (err) {
+      showNotice('error', err.message || 'Failed to update account status.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleRemoveAdmin = async () => {
     if (!adminToRemove || actionLoading) return;
     setActionLoading(true);
@@ -184,6 +211,8 @@ const SuperAdminDashboard = () => {
             employeeId: data.employeeId || '',
             department: data.department || '',
             role: data.role || 'employee',
+            disabled: data.disabled === true || data.status === 'inactive',
+            status: data.disabled === true || data.status === 'inactive' ? 'inactive' : 'active',
             createdAt: data.createdAt || null,
             createdBy: data.createdBy || null
           };
@@ -229,6 +258,11 @@ const SuperAdminDashboard = () => {
         return false;
       }
 
+      // Status filter
+      const inactive = isUserInactive(emp);
+      if (selectedStatus === 'Active' && inactive) return false;
+      if (selectedStatus === 'Inactive' && !inactive) return false;
+
       if (!query) return true;
 
       const name = (emp.name || '').toLowerCase();
@@ -243,7 +277,7 @@ const SuperAdminDashboard = () => {
         department.includes(query)
       );
     });
-  }, [employees, searchQuery, selectedDepartment]);
+  }, [employees, searchQuery, selectedDepartment, selectedStatus]);
 
   // 6. Add Employee via adminApi (compatible with ₹0 Spark dev server & Vercel serverless)
   const handleAddEmployee = async (formData) => {
@@ -416,6 +450,7 @@ const SuperAdminDashboard = () => {
               <div className="toolbar-filters">
                 <div className="search-input-wrapper"><Search size={18} className="search-icon" /><input type="text" className="search-input" placeholder="Search by name, email, employee ID, or department..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} disabled={loading || !!error} aria-label="Search employees" />{searchQuery && <button type="button" className="clear-search-btn" onClick={() => setSearchQuery('')} aria-label="Clear search"><X size={14} /></button>}</div>
                 <div className="department-filter-wrapper"><select className="dept-filter-select" value={selectedDepartment} onChange={(e) => setSelectedDepartment(e.target.value)} disabled={loading || !!error} aria-label="Filter by department"><option value="All">All Departments</option>{DEPARTMENTS.map((dept) => <option key={dept} value={dept}>{dept}</option>)}</select></div>
+                <div className="department-filter-wrapper"><select className="dept-filter-select" value={selectedStatus} onChange={(e) => setSelectedStatus(e.target.value)} disabled={loading || !!error} aria-label="Filter by status"><option value="All">All Statuses</option><option value="Active">Active</option><option value="Inactive">Inactive</option></select></div>
               </div>
               <div className="toolbar-actions">
                 <button
@@ -438,7 +473,7 @@ const SuperAdminDashboard = () => {
             </div>
             {loading && <div className="superadmin-state-container loading-state"><div className="spinner"></div><p className="state-title">Loading employees from Firestore...</p><span className="state-subtitle">Syncing live directory</span></div>}
             {!loading && error && <div className="superadmin-state-container error-state"><div className="state-icon-badge error"><AlertCircle size={32} /></div><h3 className="state-title">Unable to Load Employees</h3><p className="state-subtitle">{error}</p><button type="button" className="btn btn-secondary retry-btn" onClick={retryFetch}><RefreshCw size={14} /> Retry</button></div>}
-            {!loading && !error && <EmployeeTable employees={filteredEmployees} onSelectEmployee={setSelectedEmployee} onInitiateEdit={setEmployeeToEdit} onInitiateDelete={setEmployeeToDelete} />}
+            {!loading && !error && <EmployeeTable employees={filteredEmployees} onSelectEmployee={setSelectedEmployee} onInitiateEdit={setEmployeeToEdit} onToggleStatus={setUserToToggleStatus} onInitiateDelete={setEmployeeToDelete} />}
           </section>
         )}
 
@@ -536,6 +571,7 @@ const SuperAdminDashboard = () => {
             <tr>
               <th>Administrator</th>
               <th>Email</th>
+              <th>Status</th>
               <th>Created</th>
               <th className="th-actions">Actions</th>
             </tr>
@@ -544,8 +580,10 @@ const SuperAdminDashboard = () => {
             {admins
               .slice()
               .sort((a, b) => (a.name || a.email || '').localeCompare(b.name || b.email || ''))
-              .map(admin => (
-                <tr key={admin.uid}>
+              .map(admin => {
+                const inactive = isUserInactive(admin);
+                return (
+                <tr key={admin.uid} className={inactive ? 'is-inactive' : ''}>
                   <td className="td-employee">
                     <div className="employee-avatar">
                       {(admin.name || admin.email || 'A').slice(0, 1).toUpperCase()}
@@ -558,8 +596,24 @@ const SuperAdminDashboard = () => {
                     </div>
                   </td>
                   <td className="td-email">{admin.email || '—'}</td>
+                  <td className="td-status">
+                    <span className={`details-status-pill ${inactive ? 'is-inactive' : ''}`}>
+                      {inactive ? 'Inactive' : 'Active'}
+                    </span>
+                  </td>
                   <td>{admin.createdAt ? (admin.createdAt.toDate?.() ?? new Date(admin.createdAt)).toLocaleDateString() : '—'}</td>
                   <td className="td-actions">
+                    <button
+                      type="button"
+                      className={`btn-action-status ${inactive ? 'is-activate' : 'is-block'}`}
+                      onClick={() => setUserToToggleStatus(admin)}
+                      disabled={actionLoading}
+                      title={inactive ? `Activate ${admin.name || admin.email}` : `Block ${admin.name || admin.email}`}
+                      aria-label={inactive ? `Activate ${admin.name || admin.email}` : `Block ${admin.name || admin.email}`}
+                    >
+                      {inactive ? <CheckCircle2 size={14} /> : <Ban size={14} />}
+                      <span className="btn-action-text">{inactive ? 'Activate' : 'Block'}</span>
+                    </button>
                     <button
                       type="button"
                       className="btn-action-delete"
@@ -571,7 +625,8 @@ const SuperAdminDashboard = () => {
                     </button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
           </tbody>
         </table>
       </div>
@@ -585,6 +640,46 @@ const SuperAdminDashboard = () => {
       <BulkUploadModal isOpen={isBulkModalOpen} onClose={() => setIsBulkModalOpen(false)} onBulkInsert={handleBulkInsert} existingEmployees={employees} inserting={actionLoading} />
       <EditEmployeeModal isOpen={!!employeeToEdit} employee={employeeToEdit} onClose={() => setEmployeeToEdit(null)} onSave={handleSaveEditEmployee} loading={actionLoading} existingEmployees={employees} />
       <DeleteEmployeeModal isOpen={!!employeeToDelete} employee={employeeToDelete} onClose={() => setEmployeeToDelete(null)} onConfirm={handleConfirmDelete} loading={actionLoading} />
+
+      {userToToggleStatus && (() => {
+        const inactive = isUserInactive(userToToggleStatus);
+        const displayName = userToToggleStatus.name || userToToggleStatus.email || 'this account';
+        const roleLabel = userToToggleStatus.role === 'admin' ? 'Administrator' : 'Employee';
+        return (
+          <div className="superadmin-modal-overlay" onClick={() => !actionLoading && setUserToToggleStatus(null)}>
+            <div className="superadmin-modal-card" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+              <div className="delete-dialog-header">
+                <div className="delete-icon-badge">
+                  {inactive ? <CheckCircle2 size={24} style={{ color: '#059669' }} /> : <Ban size={24} />}
+                </div>
+                <button className="modal-close-btn" onClick={() => setUserToToggleStatus(null)} disabled={actionLoading} aria-label="Close"><X size={18} /></button>
+              </div>
+              <div className="delete-dialog-body">
+                <h2 className="delete-dialog-title">
+                  {inactive ? `Activate ${roleLabel}?` : `Block ${roleLabel}?`}
+                </h2>
+                <p className="delete-dialog-text">
+                  {inactive ? (
+                    <>Reactivate <strong>{displayName}</strong> so they can sign in and access Karmic Canteen again?</>
+                  ) : (
+                    <>Mark <strong>{displayName}</strong> as inactive? They will be signed out and blocked from accessing Karmic Canteen until reactivated. Historical meal records are preserved.</>
+                  )}
+                </p>
+              </div>
+              <div className="superadmin-modal-actions">
+                <button className="btn btn-secondary" onClick={() => setUserToToggleStatus(null)} disabled={actionLoading}>Cancel</button>
+                <button
+                  className={inactive ? 'btn btn-primary' : 'btn btn-danger'}
+                  onClick={handleConfirmToggleStatus}
+                  disabled={actionLoading}
+                >
+                  {actionLoading ? 'Updating...' : inactive ? 'Confirm Activate' : 'Confirm Block'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {adminToRemove && (
   <div className="superadmin-modal-overlay" onClick={() => !actionLoading && setAdminToRemove(null)}>

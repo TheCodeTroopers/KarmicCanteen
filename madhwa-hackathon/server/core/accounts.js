@@ -164,6 +164,49 @@ function accountService(admin, generatePassword, sendSetupEmail) {
     return { uid, deleted: true };
   }
 
+  async function setUserStatusCore(caller, uid, disabled) {
+    if (!['admin', 'super_admin'].includes(caller.role)) {
+      throw new AppError(403, 'permission-denied', 'Admin or super admin required.');
+    }
+    validateUid(uid);
+    if (uid === caller.uid) throw new AppError(400, 'failed-precondition', 'Cannot modify your own account.');
+    if (typeof disabled !== 'boolean') reject('A boolean disabled flag is required.');
+    const before = await db().collection('users').doc(uid).get();
+    if (!before.exists) throw new AppError(404, 'not-found', 'User profile not found.');
+    const targetRole = before.get('role');
+    if (!['employee', 'student', 'admin'].includes(targetRole)) {
+      throw new AppError(403, 'permission-denied', 'This account cannot be modified.');
+    }
+    if (caller.role === 'admin' && targetRole === 'admin') {
+      throw new AppError(403, 'permission-denied', 'Only super admins can change administrator status.');
+    }
+    const authUser = await admin.auth().getUser(uid).catch(error => { throw authFailure(error); });
+    const previousDisabled = Boolean(authUser.disabled);
+    await admin.auth().updateUser(uid, { disabled }).catch(error => { throw authFailure(error); });
+    if (disabled && typeof admin.auth().revokeRefreshTokens === 'function') {
+      await admin.auth().revokeRefreshTokens(uid).catch(error => { throw authFailure(error); });
+    }
+    const status = disabled ? 'inactive' : 'active';
+    try {
+      await commitProfile(
+        caller,
+        uid,
+        disabled ? 'deactivate' : 'activate',
+        { disabled, status, updatedAt: timestamp(), updatedBy: caller.uid },
+        before
+      );
+    } catch (error) {
+      await compensate(uid, () => admin.auth().updateUser(uid, { disabled: previousDisabled }));
+      throw error;
+    }
+    return {
+      uid,
+      disabled,
+      status,
+      message: disabled ? 'Account blocked successfully.' : 'Account activated successfully.'
+    };
+  }
+
   async function bulkCreateUserAccountsCore(caller, employees) {
     requireSuperAdmin(caller);
     if (!Array.isArray(employees) || !employees.length) reject('An array of employee records is required.');
@@ -197,7 +240,7 @@ function accountService(admin, generatePassword, sendSetupEmail) {
       emailsSent: details.filter(item => item.emailSent).length, details };
   }
 
-  return { createUserAccountCore, updateUserAccountCore, deleteUserAccountCore, bulkCreateUserAccountsCore };
+  return { createUserAccountCore, updateUserAccountCore, deleteUserAccountCore, setUserStatusCore, bulkCreateUserAccountsCore };
 }
 
 module.exports = { accountService };

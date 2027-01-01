@@ -66,15 +66,17 @@ export const normalizeMealItemsForSelection = (raw) => {
 /**
  * Builds the mealSelections/{date}/users/{uid} payload from yes/no meal choices.
  */
-export const buildBookingPayload = ({ uid, email = '', dateStr, meals, isModified = false }) => {
+export const buildBookingPayload = ({ uid, email = '', dateStr, meals, isModified = false, previousTimestamp = null }) => {
+  const now = new Date().toISOString();
   const payload = {
     employeeId: uid,
     userId: uid,
     email,
     date: dateStr,
     status: 'Confirmed',
-    timestamp: new Date().toISOString(),
-    modified: Boolean(isModified)
+    timestamp: isModified && previousTimestamp ? previousTimestamp : now,
+    modified: Boolean(isModified),
+    ...(isModified ? { updatedAt: now } : {})
   };
   MEAL_KEYS.forEach((key) => {
     payload[key] = meals?.[key] === true;

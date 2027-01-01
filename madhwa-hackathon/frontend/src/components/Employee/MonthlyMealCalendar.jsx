@@ -24,7 +24,6 @@ const MONTH_NAMES = [
 ];
 
 const WEEKDAY_HEADERS = [
-  { short: 'Sun', letter: 'Su', name: 'Sunday', isWeekend: true },
   { short: 'Mon', letter: 'Mo', name: 'Monday', isWeekend: false },
   { short: 'Tue', letter: 'Tu', name: 'Tuesday', isWeekend: false },
   { short: 'Wed', letter: 'We', name: 'Wednesday', isWeekend: false },
@@ -132,7 +131,12 @@ const MonthlyMealCalendar = ({
       { includeMetadataChanges: true },
       (snapshot) => {
         const nextMenus = {};
-        setOffline(snapshot.metadata.fromCache);
+        const isBrowserOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        if (!snapshot.metadata.fromCache) {
+          setOffline(false);
+        } else if (isBrowserOffline) {
+          setOffline(true);
+        }
 
         snapshot.forEach((docSnap) => {
           const docId = docSnap.id;
@@ -365,13 +369,15 @@ const MonthlyMealCalendar = ({
   const isViewingTodayMonth =
     viewMonth.year === todayDate.getFullYear() && viewMonth.month === todayDate.getMonth();
 
-  // Calculate days for the shown month
+  // Calculate days for the shown month (Mon–Sat, excluding Sundays)
   const getMonthDays = (monthIndex) => {
     const daysInMonth = new Date(currentYear, monthIndex + 1, 0).getDate();
     const firstDayIndex = new Date(currentYear, monthIndex, 1).getDay();
+    const leadingBlanks = firstDayIndex === 0 ? 0 : firstDayIndex - 1;
 
-    const blanks = Array.from({ length: firstDayIndex }, (_, i) => i);
-    const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
+    const blanks = Array.from({ length: leadingBlanks }, (_, i) => i);
+    const days = Array.from({ length: daysInMonth }, (_, i) => i + 1)
+      .filter((day) => new Date(currentYear, monthIndex, day).getDay() !== 0);
 
     return { blanks, days };
   };

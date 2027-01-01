@@ -38,6 +38,12 @@ export async function updateUser(payload) {
   return api('/users/' + encodeURIComponent(uid), { method: 'PATCH', body, timeout: 60000 });
 }
 
+export async function setUserStatus({ uid, disabled }) {
+  if (!uid) throw new Error('User ID (uid) is required.');
+  if (typeof disabled !== 'boolean') throw new Error('A boolean disabled flag is required.');
+  return post('admin/set-user-status', { uid, disabled });
+}
+
 export async function bulkCreateUsers(employees) {
   if (!Array.isArray(employees) || !employees.length) throw new Error('At least one employee record is required.');
   if (users) return api('/users/bulk', { method: 'POST', body: { employees }, timeout: 180000 });
@@ -56,4 +62,4 @@ export const sendEmployeeTestNotification = ({ title, body } = {}) =>
 export const sendEmployeeEventNotification = payload => post('notifications/employee-event', payload);
 export const sendAdminEventNotification = payload => post('notifications/admin-event', payload);
 
-export default { createUser, deleteUser, updateUser, bulkCreateUsers, getAdminApiBaseUrl };
+export default { createUser, deleteUser, updateUser, setUserStatus, bulkCreateUsers, getAdminApiBaseUrl };

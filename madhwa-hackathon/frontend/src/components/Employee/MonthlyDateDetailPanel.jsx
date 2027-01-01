@@ -100,7 +100,7 @@ const MonthlyDateDetailPanel = ({
 
   const deadlineInfo = useMemo(() => {
     if (!dateStr) return { passed: false, text: '' };
-    if (isSunday) return { passed: true, text: 'Holiday – No Meals (Sunday).' };
+    if (isSunday) return { passed: true, text: '' };
     const h = parseInt(deadlineHour, 10);
     const m = parseInt(deadlineMinute, 10);
     const period = h >= 12 ? 'PM' : 'AM';
@@ -131,7 +131,7 @@ const MonthlyDateDetailPanel = ({
   }, [menuData, isSunday]);
 
   const bookingStatus = useMemo(() => {
-    if (isSunday) return { key: 'holiday', label: 'Holiday – No Meals', className: 'status-badge-cancelled', icon: Ban, description: 'Sunday is a permanent weekly holiday. Meal selection and booking are disabled.' };
+    if (isSunday) return { key: 'holiday', label: 'Unavailable', className: 'status-badge-cancelled', icon: Ban, description: '' };
     if (bookingData?.status === 'cancelled') return { key: 'cancelled', label: 'Cancelled', className: 'status-badge-cancelled', icon: XCircle, description: 'You previously cancelled this booking.' };
     if (bookingData && bookingData.count > 0) return { key: 'booked', label: isPastDate ? 'Historical Booking' : 'Booked', className: 'status-badge-booked', icon: isPastDate ? History : CheckCircle2, description: `${bookingData.count} meal${bookingData.count > 1 ? 's' : ''} confirmed: ${bookingData.meals.join(', ')}` };
     if (deadlineInfo.passed) return { key: 'deadline_passed', label: isPastDate ? 'Past Date' : 'Deadline Passed', className: 'status-badge-deadline', icon: AlertTriangle, description: isPastDate ? 'Historical date — no active booking was made.' : 'Selection window closed for this date.' };
@@ -173,7 +173,14 @@ const MonthlyDateDetailPanel = ({
     try {
       setSaving(true);
       const selectionRef = doc(db, 'mealSelections', dateStr, 'users', currentUser.uid);
-      let payload = buildBookingPayload({ uid: currentUser.uid, email: currentUser.email || '', dateStr, meals: mealChoices, isModified: Boolean(bookingData && bookingData.count > 0) });
+      let payload = buildBookingPayload({
+        uid: currentUser.uid,
+        email: currentUser.email || '',
+        dateStr,
+        meals: mealChoices,
+        isModified: Boolean(bookingData && bookingData.count > 0),
+        previousTimestamp: bookingData?.raw?.timestamp || null
+      });
       if (bookingApiEnabled) {
         payload = await bookings.save(currentUser.uid, dateStr, payload, bookingData?.raw);
       } else {
@@ -245,9 +252,7 @@ const MonthlyDateDetailPanel = ({
             <span>{message.text}</span>
           </div>
         )}
-        {isSunday ? (
-          <p className="booking-pop-note"><Ban size={14} /> Sunday is a holiday — no meals.</p>
-        ) : (
+        {!isSunday && (
           <ul className="booking-pop-meals">
             {MEAL_CONFIG.map((meal) => {
               const { key, label } = meal;
