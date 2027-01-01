@@ -33,11 +33,16 @@ const LoadingScreen = () => (
 
 // Shown to signed-in users whose Firestore role is missing or unrecognized.
 // (Redirecting them would loop, since no dashboard accepts them.)
-const NoAccess = () => (
-  <div className="loading-container">
-    <p>Your account has no role assigned. Please contact your administrator.</p>
-  </div>
-);
+const NoAccess = () => {
+  const { error, logout } = useAuth();
+  return (
+    <div className="loading-container">
+      <p role="alert">{error || 'Your account has no role assigned. Please contact your administrator.'}</p>
+      {error && <button type="button" onClick={() => window.location.reload()}>Retry</button>}
+      <button type="button" onClick={logout}>Sign out</button>
+    </div>
+  );
+};
 
 // Sends a signed-in user to the dashboard for their role.
 const RoleRedirect = () => {

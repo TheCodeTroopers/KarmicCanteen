@@ -19,19 +19,6 @@ const ALLOWED_ORIGINS = [
   'https://karmic-canteen-web.vercel.app'
 ];
 
-// One test notification per user per minute (per warm instance).
-const RATE_LIMIT_MS = 60 * 1000;
-const lastTestRequest = new Map();
-
-function enforceNotificationRateLimit(uid) {
-  const now = Date.now();
-  const last = lastTestRequest.get(uid) || 0;
-  if (now - last < RATE_LIMIT_MS) {
-    throw new AppError(429, 'resource-exhausted', 'Too many notification requests. Please wait before retrying.');
-  }
-  lastTestRequest.set(uid, now);
-}
-
 function setCorsHeaders(req, res) {
   const origin = req.headers.origin;
   if (origin && ALLOWED_ORIGINS.includes(origin)) {
@@ -88,4 +75,4 @@ function createNotificationHandler(name, run) {
   };
 }
 
-module.exports = { createNotificationHandler, enforceNotificationRateLimit };
+module.exports = { createNotificationHandler };

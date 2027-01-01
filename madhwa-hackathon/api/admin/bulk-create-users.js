@@ -12,7 +12,7 @@
 
 'use strict';
 
-const { bulkCreateUserAccountsCore, AppError } = require('../../server/core/userManager');
+const { bulkCreateUserAccountsCore, assertSuperAdmin, AppError } = require('../../server/core/userManager');
 
 // Allowed origins for CORS
 const ALLOWED_ORIGINS = [
@@ -74,7 +74,8 @@ module.exports = async function handler(req, res) {
   const employees = req.body?.employees || req.body;
 
   try {
-    const result = await bulkCreateUserAccountsCore(idToken, employees);
+    const caller = await assertSuperAdmin(idToken);
+    const result = await bulkCreateUserAccountsCore(caller, employees);
     return res.status(200).json({
       success: true,
       ...result,
@@ -91,7 +92,7 @@ module.exports = async function handler(req, res) {
         'not-found': 404,
         internal: 500,
       };
-      const status = statusMap[err.code] || 500;
+      const status = statusMap[err.code] || err.status || 500;
       return res.status(status).json({
         code: err.code,
         message: err.message,

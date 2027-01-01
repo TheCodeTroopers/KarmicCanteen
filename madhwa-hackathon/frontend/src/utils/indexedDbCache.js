@@ -14,6 +14,7 @@
 // user-facing data the components already load from Firestore.
 
 import { getDoc } from 'firebase/firestore';
+import { auth } from '../firebase/config';
 
 const DB_NAME = 'karmic-canteen-cache';
 const DB_VERSION = 1;
@@ -70,8 +71,32 @@ const withStore = (mode, operation) =>
 //   docCacheKey('menus', '2026-09-04') -> 'menus:2026-09-04'
 export const docCacheKey = (...parts) => parts.join(':');
 
+const privateOwner = key => /^(?:(?:mealSelections|apiBookings):[^:]+:)?users:(.+)$/.exec(key)?.[1];
+
+export async function clearAccountCache(uid) {
+  try {
+    const keys = await withStore('readonly', store => store.getAllKeys());
+    await Promise.all(keys.filter(key => privateOwner(key) === uid).map(deleteCachedDocument));
+  } catch {
+    console.warn('Unable to clear the offline account cache.');
+  }
+  try {
+    const keys = ['dismissed_orders_' + uid, 'dismissedAnnouncements:' + uid, 'seenAnnouncements:' + uid,
+      'dismissedAnnouncements', 'seenAnnouncements'];
+    for (const key of Object.keys(localStorage)) {
+      if (keys.includes(key) || key.startsWith('karmic_deadline_notified_' + uid + ':')) {
+        localStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // Browser storage can be disabled.
+  }
+}
+
 // Store (or refresh) a document's data under the given key.
 export const cacheDocument = async (key, data) => {
+  const owner = privateOwner(key);
+  if (owner && owner !== auth.currentUser?.uid) return;
   try {
     await withStore('readwrite', (store) =>
       store.put({ key, data, cachedAt: Date.now() })
@@ -83,6 +108,8 @@ export const cacheDocument = async (key, data) => {
 
 // Read the latest cached data for a key, or null when nothing is cached.
 export const getCachedDocument = async (key) => {
+  const owner = privateOwner(key);
+  if (owner && owner !== auth.currentUser?.uid) return null;
   try {
     const record = await withStore('readonly', (store) => store.get(key));
     return record && record.data !== undefined ? record.data : null;

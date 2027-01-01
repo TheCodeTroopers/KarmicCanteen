@@ -1,0 +1,23 @@
+[Unit]
+Description=Karmic Canteen Express API
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=canteen
+Group=canteen
+WorkingDirectory=/srv/canteen/current/server
+EnvironmentFile=/etc/canteen/api.env
+ExecStart=/usr/bin/node dist/src/server.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

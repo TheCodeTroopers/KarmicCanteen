@@ -1,3 +1,5 @@
 node_modules/
 
 /.local-backup/
+/BACKEND_IMPLEMENTATION_PLAN.md
+/.codex

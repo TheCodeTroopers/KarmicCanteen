@@ -1,9 +1,14 @@
+import { bookingApiEnabled, bookings } from '../../utils/bookingApi';
 // src/components/Employee/EmployeeDashboard.jsx
 // Simple employee home: slim header (deadline + notifications bell), a strip
 // for tomorrow's booking, a one-month calendar and My Orders.
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { doc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { api } from '../../utils/api';
+import { menuApiEnabled } from '../../utils/menuApi';
+import { pollApi } from '../../utils/pollApi';
+import { getCachedDocument } from '../../utils/indexedDbCache';
 import { getDocWithCache, docCacheKey } from '../../utils/indexedDbCache';
 import { useAuth } from '../../context/useAuth';
 import { getLocalDateString, isSundayDate } from '../../utils/dateUtils';
@@ -66,6 +71,27 @@ const EmployeeDashboard = () => {
 
   // ---------- Deadline ----------
   useEffect(() => {
+    if (menuApiEnabled) {
+      return pollApi({
+        interval: 60000,
+        async read(signal) {
+          try {
+            return await api('/settings', { signal });
+          } catch (err) {
+            if (!['timeout', 'network'].includes(err.code)) throw err;
+            const cached = await getCachedDocument('api:menuSnapshot');
+            if (!cached) throw err;
+            return cached.settings;
+          }
+        },
+        onData(settings) {
+          setDeadlineHour(settings.deadlineHour);
+          setDeadlineMinute(settings.deadlineMinute);
+          setDeadlineLoaded(true);
+        },
+        onError: err => showMessage('error', err.message)
+      }).stop;
+    }
     const fetchDeadlineSettings = async () => {
       try {
         const { data, exists, fromCache } = await getDocWithCache(
@@ -84,7 +110,7 @@ const EmployeeDashboard = () => {
       }
     };
     fetchDeadlineSettings();
-  }, []);
+  }, [showMessage]);
 
   const deadlineMinutes = deadlineHour * 60 + deadlineMinute;
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
@@ -109,10 +135,12 @@ const EmployeeDashboard = () => {
     if (!currentUser) return;
     const dateStr = getTomorrowDate();
     try {
-      const { data, exists, fromCache } = await getDocWithCache(
-        doc(db, 'mealSelections', dateStr, 'users', currentUser.uid),
-        docCacheKey('mealSelections', dateStr, 'users', currentUser.uid)
-      );
+      const { data, exists, fromCache } = bookingApiEnabled
+        ? (await bookings.read(currentUser.uid, [dateStr]))(dateStr)
+        : await getDocWithCache(
+          doc(db, 'mealSelections', dateStr, 'users', currentUser.uid),
+          docCacheKey('mealSelections', dateStr, 'users', currentUser.uid)
+        );
       if (fromCache) setOffline(true);
       if (exists && data && !isCancelledSelection(data)) {
         const labels = getSelectedMealLabels(getMealChoicesFromSelection(data));
@@ -127,6 +155,9 @@ const EmployeeDashboard = () => {
 
   useEffect(() => {
     loadTomorrowBooking();
+    if (!bookingApiEnabled) return;
+    window.addEventListener('online', loadTomorrowBooking);
+    return () => window.removeEventListener('online', loadTomorrowBooking);
   }, [loadTomorrowBooking, ordersRefreshTrigger, tomorrowStr]);
 
   // Every minute: refresh the countdown, notice midnight, and warn 10 minutes
@@ -152,7 +183,7 @@ const EmployeeDashboard = () => {
         warningShownRef.current = true;
         setShowDeadlineWarning(true);
 
-        const notifiedKey = `karmic_deadline_notified_${nextTomorrow}`;
+        const notifiedKey = `karmic_deadline_notified_${currentUser?.uid}:${nextTomorrow}`;
         let alreadyNotified = false;
         try {
           alreadyNotified = Boolean(localStorage.getItem(notifiedKey));
@@ -162,9 +193,6 @@ const EmployeeDashboard = () => {
         }
         if (!alreadyNotified) {
           const timeRemaining = `${deadlineMinutes - minutesNow} minutes`;
-          if (notificationService.isSupported() && Notification.permission === 'granted') {
-            notificationService.showDeadlineWarning(timeRemaining);
-          }
           sendEmployeeEventNotification({
             type: 'deadline_reminder',
             date: nextTomorrow,
@@ -179,7 +207,7 @@ const EmployeeDashboard = () => {
     tick();
     const timer = setInterval(tick, 60000);
     return () => clearInterval(timer);
-  }, [deadlineLoaded, deadlineMinutes]);
+  }, [deadlineLoaded, deadlineMinutes, currentUser?.uid]);
 
   // ---------- Notifications ----------
   const scheduleMorningReminder = useCallback(() => {

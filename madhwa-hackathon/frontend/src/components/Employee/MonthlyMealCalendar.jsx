@@ -1,3 +1,4 @@
+import { bookingApiEnabled, bookings } from '../../utils/bookingApi';
 // src/components/Employee/MonthlyMealCalendar.jsx
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { 
@@ -6,6 +7,8 @@ import {
   onSnapshot 
 } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { menuApiEnabled, menuSnapshot } from '../../utils/menuApi';
+import { pollApi } from '../../utils/pollApi';
 import { useAuth } from '../../context/useAuth';
 import { getDocWithCache, docCacheKey } from '../../utils/indexedDbCache';
 import { getLocalDateString, isSundayDate, resolveDefaultMenuForDate } from '../../utils/dateUtils';
@@ -93,12 +96,33 @@ const MonthlyMealCalendar = ({
   const [defaultMenu, setDefaultMenu] = useState(null);
 
   // In-flight read tracking to optimize Firestore reads and eliminate duplicate requests
-  const loadingBookingsRef = useRef(false);
+  const loadingBookingsRef = useRef(null);
+  const [bookingError, setBookingError] = useState(null);
 
   const selectedMonthIndex = viewMonth.month;
 
   // 1. Real-time Firestore Listener for Menus collection
   useEffect(() => {
+    if (menuApiEnabled) {
+      return pollApi({
+        read: menuSnapshot,
+        interval: 60000,
+        onData({ menus, defaults, settings, offline }) {
+          const next = Object.fromEntries(menus.map(menu => [menu.date, { ...menu, id: menu.date }]));
+          setMenusMap(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
+          setDefaultMenu(defaults);
+          setDeadlineHour(settings.deadlineHour);
+          setDeadlineMinute(settings.deadlineMinute);
+          setOffline(offline);
+          setLoading(false);
+          setError(null);
+        },
+        onError(err) {
+          setError(err.message);
+          setLoading(false);
+        }
+      }).stop;
+    }
     // Listen to date‑specific menus (skip the generic "default" doc)
     setLoading(true);
     const menusRef = collection(db, 'menus');
@@ -151,53 +175,22 @@ const MonthlyMealCalendar = ({
 
 
 
-  // 2. Load the **default weekday** menu (priority: defaultMenu/config → menus/default → dailyStaples/config)
+  // Match the menu editor and reports, including intentionally empty templates.
   useEffect(() => {
-    const hasConfiguredMenu = (docData) => {
-      if (!docData) return false;
-      const hasLegacy = Boolean(
-        docData.breakfast?.length ||
-        docData.lunch?.length ||
-        docData.snacks?.length ||
-        docData.dinner?.length
-      );
-      const hasWeekdays =
-        docData.weekdays &&
-        typeof docData.weekdays === 'object' &&
-        Object.keys(docData.weekdays).length > 0;
-      return hasLegacy || hasWeekdays;
-    };
-
+    if (menuApiEnabled) return;
     const loadDefaultMenu = async () => {
       try {
-        // 1) defaultMenu/config
-        let ref = doc(db, 'defaultMenu', 'config');
-        let { data, exists, fromCache } = await getDocWithCache(
-          ref,
-          docCacheKey('defaultMenu', 'config')
-        );
-        // 2) fallback to menus/default if not found or empty data
-        if (!exists || !hasConfiguredMenu(data)) {
-          ref = doc(db, 'menus', 'default');
-          ({ data, exists, fromCache } = await getDocWithCache(
-            ref,
-            docCacheKey('menus', 'default')
-          ));
+        for (const [collectionName, id] of [['menus', 'default'], ['defaultMenu', 'config'], ['dailyStaples', 'config']]) {
+          const { data, exists, fromCache } = await getDocWithCache(
+            doc(db, collectionName, id), docCacheKey(collectionName, id)
+          );
+          if (fromCache) setOffline(true);
+          if (exists) {
+            setDefaultMenu(data);
+            return;
+          }
         }
-        // 3) final fallback to dailyStaples/config
-        if (!exists || !hasConfiguredMenu(data)) {
-          ref = doc(db, 'dailyStaples', 'config');
-          ({ data, exists, fromCache } = await getDocWithCache(
-            ref,
-            docCacheKey('dailyStaples', 'config')
-          ));
-        }
-        if (fromCache) setOffline(true);
-        if (exists && data && hasConfiguredMenu(data)) {
-          setDefaultMenu(data);
-        } else {
-          setDefaultMenu(null);
-        }
+        setDefaultMenu(null);
       } catch (e) {
         console.error('[MonthlyMealCalendar] Error loading default menu:', e);
       }
@@ -237,6 +230,7 @@ const MonthlyMealCalendar = ({
 
   // 2. Real-time Firestore Listener for Deadline settings
   useEffect(() => {
+    if (menuApiEnabled) return;
     const settingsRef = doc(db, 'settings', 'deadline');
 
     const unsubscribe = onSnapshot(
@@ -260,9 +254,10 @@ const MonthlyMealCalendar = ({
 
   // 3. Fetch employee bookings (optimized read with IndexedDB cache)
   const loadEmployeeBookings = useCallback(async () => {
-    if (!currentUser?.uid || loadingBookingsRef.current) return;
-
-    loadingBookingsRef.current = true;
+    if (!currentUser?.uid) return;
+    loadingBookingsRef.current?.abort();
+    const controller = new AbortController();
+    loadingBookingsRef.current = controller;
     try {
       const datesToScan = new Set();
 
@@ -292,11 +287,12 @@ const MonthlyMealCalendar = ({
       }
 
       const results = {};
+      const lookup = bookingApiEnabled ? await bookings.read(currentUser.uid, datesToScan, controller.signal) : null;
       const promises = Array.from(datesToScan).map(async (dateStr) => {
         try {
           const selectionRef = doc(db, 'mealSelections', dateStr, 'users', currentUser.uid);
           const cacheKey = docCacheKey('mealSelections', dateStr, 'users', currentUser.uid);
-          const res = await getDocWithCache(selectionRef, cacheKey);
+          const res = lookup ? lookup(dateStr) : await getDocWithCache(selectionRef, cacheKey);
 
           if (res.fromCache) setOffline(true);
 
@@ -335,16 +331,23 @@ const MonthlyMealCalendar = ({
       });
 
       await Promise.all(promises);
+      if (controller.signal.aborted) return;
       setBookingsMap(results);
+      setBookingError(null);
     } catch (err) {
+      if (controller.signal.aborted) return;
+      if (bookingApiEnabled) setBookingError(err.message);
       console.error('[MonthlyMealCalendar] Error loading bookings:', err);
-    } finally {
-      loadingBookingsRef.current = false;
     }
   }, [currentUser?.uid, currentYear, selectedMonthIndex, menusMap, todayDate]);
 
   useEffect(() => {
     loadEmployeeBookings();
+    if (bookingApiEnabled) window.addEventListener('online', loadEmployeeBookings);
+    return () => {
+      loadingBookingsRef.current?.abort();
+      window.removeEventListener('online', loadEmployeeBookings);
+    };
   }, [loadEmployeeBookings, refreshTrigger]);
 
   // Month navigation
@@ -386,10 +389,10 @@ const MonthlyMealCalendar = ({
         </div>
       )}
 
-      {error && (
+      {(error || bookingError) && (
         <div className="calendar-error-banner">
           <AlertTriangle size={15} />
-          <span>{error}</span>
+          <span>{error || bookingError}</span>
           <button
             type="button"
             className="btn-retry"

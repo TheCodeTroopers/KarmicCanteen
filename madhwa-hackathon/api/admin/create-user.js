@@ -12,7 +12,7 @@
 
 'use strict';
 
-const { createUserAccountCore, AppError } = require('../../server/core/userManager');
+const { createUserAccountCore, assertSuperAdmin, AppError } = require('../../server/core/userManager');
 
 // Allowed origins for CORS — add your production Vercel domain here
 const ALLOWED_ORIGINS = [
@@ -82,7 +82,8 @@ module.exports = async function handler(req, res) {
   } = req.body || {};
 
   try {
-    const result = await createUserAccountCore(idToken, {
+    const caller = await assertSuperAdmin(idToken);
+    const result = await createUserAccountCore(caller, {
       email,
       password,
       name,
@@ -107,7 +108,7 @@ module.exports = async function handler(req, res) {
         'not-found': 404,
         internal: 500,
       };
-      const status = statusMap[err.code] || 500;
+      const status = statusMap[err.code] || err.status || 500;
       return res.status(status).json({
         code: err.code,
         message: err.message,

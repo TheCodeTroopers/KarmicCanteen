@@ -6,9 +6,10 @@
 import { useState, useEffect, useMemo } from 'react';
 import { doc, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { bookingApiEnabled, bookings } from '../../utils/bookingApi';
 import { useAuth } from '../../context/useAuth';
 import { cacheDocument, docCacheKey, getDocWithCache } from '../../utils/indexedDbCache';
-import { parseLocalDate } from '../../utils/dateUtils';
+import { formatBulkDate, parseBulkDate } from '../../utils/bulkDate';
 import { buildBookingPayload, createEmptyMealChoices } from '../../utils/mealSelectionUtils';
 import {
   MAX_RANGE_DAYS,
@@ -29,14 +30,50 @@ const MEALS = [
   { key: 'dinner', label: 'Dinner', icon: ChefHat },
 ];
 
-const formatDay = (dateStr) =>
-  parseLocalDate(dateStr).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+function BulkDateField({ label, text, value, min, max = '2099-12-31', disabled, onChange }) {
+  const id = 'bulk-' + label.toLowerCase();
+  return (
+    <div className="bulk-field">
+      <label htmlFor={id}>{label} (DD/MM/YY)</label>
+      <div className="bulk-date-control">
+        <input
+          id={id}
+          type="text"
+          inputMode="numeric"
+          placeholder="DD/MM/YY"
+          value={text}
+          disabled={disabled}
+          aria-invalid={Boolean(text && (!value || value < min || value > max))}
+          onChange={(event) => {
+            const next = event.target.value;
+            onChange(/^\d{6}$/.test(next) ? next.replace(/(..)(..)(..)/, '$1/$2/$3') : next);
+          }}
+        />
+        <label className="bulk-picker">
+          <CalendarRange size={17} aria-hidden="true" />
+          <input
+            type="date"
+            aria-label={`Choose ${label} date from calendar`}
+            min={min}
+            max={max}
+            value={value}
+            disabled={disabled}
+            onChange={(event) => {
+              const picker = event.target;
+              if (picker.validity.valid) onChange(picker.value ? formatBulkDate(picker.value) : '');
+            }}
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // Up to three dates, then "and N more"
 const listDays = (dates) => {
-  const shown = dates.slice(0, 3).map(formatDay).join(', ');
+  const shown = dates.slice(0, 3).map(formatBulkDate).join(', ');
   return dates.length > 3 ? `${shown} and ${dates.length - 3} more` : shown;
 };
 
@@ -51,8 +88,11 @@ const BulkBookingPanel = ({
   const { currentUser } = useAuth();
   const firstBookable = getFirstBookableDate(deadlineHour, deadlineMinute);
 
-  const [from, setFrom] = useState(firstBookable);
-  const [to, setTo] = useState('');
+  const [fromText, setFrom] = useState(formatBulkDate(firstBookable));
+  const [toText, setTo] = useState('');
+  const from = parseBulkDate(fromText);
+  const to = parseBulkDate(toText);
+  const lastDay = from >= firstBookable ? addDays(from, MAX_RANGE_DAYS - 1) : '';
   const [meals, setMeals] = useState(createEmptyMealChoices);
   const [replaceExisting, setReplaceExisting] = useState(false);
   const [existing, setExisting] = useState({});
@@ -65,7 +105,7 @@ const BulkBookingPanel = ({
   // Fresh form each time it opens
   useEffect(() => {
     if (!isOpen) return;
-    setFrom(getFirstBookableDate(deadlineHour, deadlineMinute));
+    setFrom(formatBulkDate(getFirstBookableDate(deadlineHour, deadlineMinute)));
     setTo('');
     setMeals(createEmptyMealChoices());
     setReplaceExisting(false);
@@ -80,14 +120,16 @@ const BulkBookingPanel = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, onClose, saving]);
 
-  const dates = useMemo(() => listDatesInRange(from, to), [from, to]);
+  const dates = useMemo(() => from < firstBookable ? [] : listDatesInRange(from, to), [from, to, firstBookable]);
   const rangeTooLong = dates === null;
   const rangeReversed = Boolean(from && to && from > to);
 
   // Read the employee's saved bookings for the range
   useEffect(() => {
+    if (bookingApiEnabled) return;
     if (!isOpen || !currentUser?.uid || !dates || dates.length === 0) {
       setExisting({});
+      setChecking(false);
       return undefined;
     }
     let cancelled = false;
@@ -113,8 +155,36 @@ const BulkBookingPanel = ({
   }, [isOpen, currentUser?.uid, dates, reloadKey]);
 
   const anyMealChosen = Object.values(meals).some(Boolean);
+  const [preview, setPreview] = useState(null);
+  const request = useMemo(() => {
+    if (!bookingApiEnabled || !isOpen || !dates?.length || !anyMealChosen) return null;
+    return { from, to, meals, replaceExisting };
+  }, [isOpen, dates, anyMealChosen, from, to, meals, replaceExisting]);
+
+  useEffect(() => {
+    if (!request || !currentUser?.uid) return;
+    const controller = new AbortController();
+    setChecking(true);
+    const timer = setTimeout(async () => {
+      try {
+        const plan = await bookings.preview(currentUser.uid, request, controller.signal);
+        if (!controller.signal.aborted) setPreview({ request, plan, reloadKey });
+      } catch (error) {
+        if (!controller.signal.aborted) setResult({ type: 'error', text: error.message });
+      } finally {
+        if (!controller.signal.aborted) setChecking(false);
+      }
+    }, 200);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [currentUser?.uid, request, reloadKey]);
 
   const plan = useMemo(() => {
+    if (bookingApiEnabled) {
+      return preview?.request === request && preview.reloadKey === reloadKey ? preview.plan : null;
+    }
     if (!dates || dates.length === 0 || !anyMealChosen) return null;
     return planBulkBooking({
       dates,
@@ -124,18 +194,14 @@ const BulkBookingPanel = ({
       existing,
       replaceExisting,
     });
-  }, [dates, meals, anyMealChosen, resolveMenu, deadlineHour, deadlineMinute, existing, replaceExisting]);
+  }, [dates, meals, anyMealChosen, resolveMenu, deadlineHour, deadlineMinute, existing, replaceExisting, preview, request, reloadKey]);
 
   const toggleMeal = (key) => {
     setResult(null);
     setMeals((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleBook = async () => {
-    if (!currentUser || !plan || plan.toBook.length === 0) return;
-    setSaving(true);
-    setResult(null);
-
+  const saveDirectly = async () => {
     const outcomes = await Promise.allSettled(
       plan.toBook.map(async ({ date, meals: dayMeals, isModified }) => {
         const payload = buildBookingPayload({
@@ -155,6 +221,24 @@ const BulkBookingPanel = ({
       .filter((_, i) => outcomes[i].status === 'rejected')
       .map((item) => item.date);
     const bookedCount = plan.toBook.length - failed.length;
+    return { bookedCount, failed };
+  };
+
+  const handleBook = async () => {
+    if (!currentUser || !plan?.toBook.length || saving || checking) return;
+    setSaving(true);
+    setResult(null);
+    let outcome;
+    try {
+      outcome = bookingApiEnabled ? await bookings.bulk(currentUser.uid, request, plan) : await saveDirectly();
+    } catch (error) {
+      setResult({ type: 'error', text: error.message });
+      return;
+    } finally {
+      setSaving(false);
+      setReloadKey(k => k + 1);
+    }
+    const { bookedCount, failed } = outcome;
 
     if (failed.length === 0) {
       setResult({ type: 'success', text: `Booked ${plural(bookedCount, 'day')}.` });
@@ -164,11 +248,9 @@ const BulkBookingPanel = ({
         text: `Booked ${plural(bookedCount, 'day')}. Could not book ${listDays(failed)} — please try those again.`,
       });
     } else {
-      setResult({ type: 'error', text: 'Could not book these days. Please check your connection and try again.' });
+      setResult({ type: 'error', text: 'No days were booked. Review the refreshed preview before retrying.' });
     }
 
-    setSaving(false);
-    setReloadKey((k) => k + 1);
     if (bookedCount > 0) onBooked?.();
   };
 
@@ -194,7 +276,9 @@ const BulkBookingPanel = ({
 
   const bookCount = plan ? plan.toBook.length : 0;
   let hint = '';
-  if (!to) hint = 'Pick the last day you want meals.';
+  if (!from || (toText && !to)) hint = 'Enter a valid date in DD/MM/YY format.';
+  else if (from < firstBookable) hint = `Start on or after ${formatBulkDate(firstBookable)}.`;
+  else if (!to) hint = 'Pick the last day you want meals.';
   else if (rangeReversed) hint = 'The end date is before the start date.';
   else if (rangeTooLong) hint = `Pick a range of up to ${MAX_RANGE_DAYS} days.`;
   else if (!anyMealChosen) hint = 'Choose at least one meal.';
@@ -213,27 +297,12 @@ const BulkBookingPanel = ({
         <p className="booking-pop-deadline">Book the same meals for every day. Sundays are holidays and are skipped.</p>
 
         <div className="bulk-range">
-          <label className="bulk-field">
-            <span>From</span>
-            <input
-              type="date"
-              value={from}
-              min={firstBookable}
-              onChange={(e) => { setResult(null); setFrom(e.target.value); }}
-              disabled={saving}
-            />
-          </label>
-          <label className="bulk-field">
-            <span>To</span>
-            <input
-              type="date"
-              value={to}
-              min={from || firstBookable}
-              max={from ? addDays(from, MAX_RANGE_DAYS - 1) : undefined}
-              onChange={(e) => { setResult(null); setTo(e.target.value); }}
-              disabled={saving}
-            />
-          </label>
+          <BulkDateField label="From" text={fromText} value={from} min={firstBookable}
+            onChange={(text) => { setResult(null); setFrom(text); }} disabled={saving} />
+          <BulkDateField label="To" text={toText} value={to}
+            min={from > firstBookable ? from : firstBookable}
+            max={lastDay.startsWith('20') ? lastDay : undefined}
+            onChange={(text) => { setResult(null); setTo(text); }} disabled={saving} />
         </div>
 
         <p className="bulk-section-label">Meals</p>
