@@ -5,8 +5,9 @@ import { useCallback, useState, useEffect } from 'react';
 import { doc, setDoc, getDoc, collection, getDocs, deleteDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { sendAdminEventNotification } from '../../utils/adminApi';
-import { getLocalDateString, parseLocalDate, isSundayDate, resolveDefaultMenuForDate, WEEKDAY_LABELS, getWeekdayKey } from '../../utils/dateUtils';
-import { Calendar, ClipboardList, Coffee, Soup, Cookie, ChefHat, History, CheckCircle2, AlertTriangle, Info, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { getLocalDateString, getNextWorkingDate, parseLocalDate, isSundayDate, resolveDefaultMenuForDate, WEEKDAY_LABELS, getWeekdayKey } from '../../utils/dateUtils';
+import { Calendar, ClipboardList, Coffee, Soup, Cookie, ChefHat, History, CheckCircle2, AlertTriangle, Info, X, ChevronLeft, ChevronRight, BookmarkPlus } from 'lucide-react';
+import { loadMenuTemplates, saveMenuTemplate, normalizeTemplateMeals } from '../../utils/menuTemplates';
 import './MenuManager.css';
 
 const fetchDefaultMenuDoc = async () => {
@@ -47,7 +48,7 @@ const normalizeMenuItem = (item) => {
   };
 };
 
-const MenuManager = () => {
+const MenuManager = ({ onTemplatesChanged } = {}) => {
   const [selectedDate, setSelectedDate] = useState('');
   const [menuItems, setMenuItems] = useState({
     breakfast: [],
@@ -65,13 +66,22 @@ const MenuManager = () => {
   const [message, setMessage] = useState({ type: '', text: '' });
   const [existingMenus, setExistingMenus] = useState([]);
   const [currentPage, setCurrentPage] = useState(1);
+  const [templates, setTemplates] = useState([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
+  const [activeTemplate, setActiveTemplate] = useState(null); // { id, name }
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [templateName, setTemplateName] = useState('');
+  const [templateSaving, setTemplateSaving] = useState(false);
+  const [templateUpdatePrompt, setTemplateUpdatePrompt] = useState(null); // { id, name, menu }
+
+  useEffect(() => {
+    loadMenuTemplates().then(setTemplates).catch(() => {});
+  }, []);
   const MENUS_PER_PAGE = 10;
 
   useEffect(() => {
-    // Set tomorrow as default date
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-   setSelectedDate(getLocalDateString(tomorrow));
+    // Default to the next working day (skipping Sunday holiday to Monday)
+    setSelectedDate(getNextWorkingDate());
 
     fetchExistingMenus();
   }, []);
@@ -303,6 +313,14 @@ const MenuManager = () => {
         `Menu saved successfully for ${formatDate(selectedDate)}!`
       );
 
+      if (activeTemplate && templates.some((t) => t.id === activeTemplate.id)) {
+        setTemplateUpdatePrompt({
+          id: activeTemplate.id,
+          name: activeTemplate.name,
+          menu: nextMenu
+        });
+      }
+
       if (!menuApiEnabled) sendAdminEventNotification({
         type: 'menu_published',
         date: selectedDate,
@@ -385,6 +403,50 @@ const MenuManager = () => {
     }
   };
 
+  const handleSaveAsTemplate = async (e) => {
+    e.preventDefault();
+    if (templateSaving) return;
+    const trimmed = templateName.trim();
+    if (!trimmed) return;
+    try {
+      setTemplateSaving(true);
+      const next = await saveMenuTemplate({ name: trimmed, menu: menuItems });
+      const savedEntry = next.find((t) => String(t.name || '').toLowerCase() === trimmed.toLowerCase());
+      setTemplates(next);
+      onTemplatesChanged?.(next);
+      if (savedEntry) {
+        setActiveTemplate({ id: savedEntry.id, name: savedEntry.name });
+        setSelectedTemplateId(savedEntry.id);
+      }
+      showMessage('success', `Saved menu template "${trimmed}".`);
+      setTemplateName('');
+      setTemplateModalOpen(false);
+    } catch (err) {
+      showMessage('error', err.message || 'Failed to save template.');
+    } finally {
+      setTemplateSaving(false);
+    }
+  };
+
+  const handleConfirmUpdateTemplate = async () => {
+    if (!templateUpdatePrompt || templateSaving) return;
+    try {
+      setTemplateSaving(true);
+      const next = await saveMenuTemplate({
+        name: templateUpdatePrompt.name,
+        menu: templateUpdatePrompt.menu
+      });
+      setTemplates(next);
+      onTemplatesChanged?.(next);
+      showMessage('success', `Updated saved template "${templateUpdatePrompt.name}"!`);
+      setTemplateUpdatePrompt(null);
+    } catch (err) {
+      showMessage('error', err.message || 'Failed to update saved template.');
+    } finally {
+      setTemplateSaving(false);
+    }
+  };
+
   const getTotalItems = () => {
     return menuItems.breakfast.length + menuItems.lunch.length + menuItems.snacks.length + menuItems.dinner.length;
   };
@@ -430,7 +492,54 @@ const goToPreviousPage = () => {
             </span>
           </div>
 
-          <div className="menu-stats" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div className="menu-stats" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            {templates.length > 0 && (
+              <select
+                aria-label="Load saved menu template"
+                value={selectedTemplateId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setSelectedTemplateId(id);
+                  if (!id) {
+                    setActiveTemplate(null);
+                    return;
+                  }
+                  const tpl = templates.find((t) => t.id === id);
+                  if (!tpl) return;
+                  setMenuItems(normalizeTemplateMeals(tpl));
+                  setActiveTemplate({ id: tpl.id, name: tpl.name });
+                  showMessage('info', `Loaded saved template "${tpl.name}". Click Save Menu to apply to ${formatDate(selectedDate)}.`);
+                }}
+                style={{
+                  height: '36px',
+                  padding: '0 10px',
+                  borderRadius: '8px',
+                  border: '1.5px solid #64748b',
+                  background: '#ffffff',
+                  font: 'inherit',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  color: '#0f172a'
+                }}
+              >
+                <option value="">Load Saved Template...</option>
+                {templates.map((tpl) => (
+                  <option key={tpl.id} value={tpl.id}>{tpl.name}</option>
+                ))}
+              </select>
+            )}
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={getTotalItems() === 0}
+              onClick={() => {
+                setTemplateName('');
+                setTemplateModalOpen(true);
+              }}
+              title="Save the current menu as a reusable template"
+            >
+              <BookmarkPlus size={16} className="inline-icon" />Save Template
+            </button>
             <button
               type="button"
               className="btn btn-secondary btn-sm"
@@ -787,6 +896,79 @@ const goToPreviousPage = () => {
           </div>
         )}
       </div>
+
+      {templateModalOpen && (
+        <div className="menu-confirm-overlay" onClick={() => !templateSaving && setTemplateModalOpen(false)}>
+          <form
+            className="menu-confirm-card"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSaveAsTemplate}
+          >
+            <h3>Save Menu as Template</h3>
+            <p>
+              Save the current menu ({getTotalItems()} items) so you can reuse it on any day or date later.
+            </p>
+            <input
+              type="text"
+              className="template-name-input"
+              placeholder="e.g., Regular Veg Menu, Festival Special"
+              value={templateName}
+              onChange={(e) => setTemplateName(e.target.value)}
+              maxLength={60}
+              required
+              autoFocus
+            />
+            <div className="menu-confirm-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setTemplateModalOpen(false)}
+                disabled={templateSaving}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={templateSaving || !templateName.trim()}
+              >
+                {templateSaving ? 'Saving...' : 'Save Template'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {templateUpdatePrompt && (
+        <div className="menu-confirm-overlay" onClick={() => !templateSaving && setTemplateUpdatePrompt(null)}>
+          <div className="menu-confirm-card" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <h3>Update saved template?</h3>
+            <p>
+              Do you want to make these changes in the saved template <strong>{templateUpdatePrompt.name}</strong> as well?
+            </p>
+            <div className="menu-confirm-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setTemplateUpdatePrompt(null)}
+                disabled={templateSaving}
+              >
+                No, keep template
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleConfirmUpdateTemplate}
+                disabled={templateSaving}
+              >
+                {templateSaving ? 'Updating...' : 'Yes, update template'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

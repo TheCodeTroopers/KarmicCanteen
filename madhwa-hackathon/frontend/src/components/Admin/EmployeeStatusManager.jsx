@@ -247,10 +247,13 @@ const EmployeeStatusManager = () => {
         const displayName = selectedUser.name || selectedUser.email || 'this employee';
         return (
           <div className="superadmin-modal-overlay" onClick={() => !actionLoading && setSelectedUser(null)}>
-            <div className="superadmin-modal-card" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="superadmin-modal-card delete-dialog-card" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
               <div className="delete-dialog-header">
-                <div className="delete-icon-badge">
-                  {inactive ? <CheckCircle2 size={24} style={{ color: '#059669' }} /> : <Ban size={24} />}
+                <div
+                  className="delete-icon-badge"
+                  style={inactive ? { background: 'rgba(5, 150, 105, 0.12)', color: '#059669' } : undefined}
+                >
+                  {inactive ? <CheckCircle2 size={24} /> : <Ban size={24} />}
                 </div>
                 <button
                   type="button"

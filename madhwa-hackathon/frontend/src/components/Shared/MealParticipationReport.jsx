@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   CheckCircle2,
@@ -6,14 +6,16 @@ import {
   Search,
   RefreshCw,
   FileSpreadsheet,
-  FileText
+  FileText,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { api, apiEnabled } from '../../utils/api';
 import { pollApi } from '../../utils/pollApi';
-import { getNextWorkingDate } from '../../utils/dateUtils';
+import { getLocalDateString, getNextWorkingDate, parseLocalDate } from '../../utils/dateUtils';
 import { createEmptyMealChoices, isCancelledSelection } from '../../utils/mealSelectionUtils';
 import './MealParticipationReport.css';
 
@@ -54,6 +56,43 @@ const getEmployeeName = (employee) =>
 
 const MealParticipationReport = () => {
   const [selectedDate, setSelectedDate] = useState(getNextWorkingDate);
+  const dateInputRef = useRef(null);
+
+  const stepSelectedDate = (delta) => {
+    const base = parseLocalDate(selectedDate) || new Date();
+    const next = new Date(base);
+    next.setDate(next.getDate() + delta);
+    if (next.getDay() === 0) {
+      next.setDate(next.getDate() + delta);
+    }
+    setSelectedDate(getLocalDateString(next));
+  };
+
+  const openDatePicker = () => {
+    const input = dateInputRef.current;
+    if (!input) return;
+    if (typeof input.showPicker === 'function') {
+      try {
+        input.showPicker();
+        return;
+      } catch {
+        // Fallback below if browser blocks showPicker
+      }
+    }
+    input.focus();
+    input.click();
+  };
+
+  const formattedSelectedDate = useMemo(() => {
+    const d = parseLocalDate(selectedDate);
+    if (!d) return 'Select date';
+    return d.toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    });
+  }, [selectedDate]);
 
   const [employees, setEmployees] = useState([]);
   const [selectionsByUser, setSelectionsByUser] = useState({});
@@ -125,7 +164,7 @@ const MealParticipationReport = () => {
           .filter((user) =>
             ['employee', 'student'].includes(
               String(user.role || '').toLowerCase()
-            )
+            ) && user.disabled !== true && user.status !== 'inactive'
           )
           .sort((a, b) =>
             getEmployeeName(a).localeCompare(getEmployeeName(b))
@@ -684,19 +723,47 @@ const MealParticipationReport = () => {
           </button>
         </div>
 
-        <label className="mpr-date-control">
-          <CalendarDays size={17} />
+        <div className="mpr-date-stepper" role="group" aria-label="Meal date selector">
+          <button
+            type="button"
+            className="mpr-date-step-btn"
+            onClick={() => stepSelectedDate(-1)}
+            aria-label="Previous day"
+            title="Previous day"
+          >
+            <ChevronLeft size={16} />
+          </button>
 
-          <span>Meal date</span>
+          <button
+            type="button"
+            className="mpr-date-display-btn"
+            onClick={openDatePicker}
+            title="Click to pick a date"
+          >
+            <CalendarDays size={16} />
+            <span>{formattedSelectedDate}</span>
+          </button>
 
           <input
+            ref={dateInputRef}
             type="date"
+            className="mpr-date-hidden-input"
             value={selectedDate}
-            onChange={(event) =>
-              setSelectedDate(event.target.value)
-            }
+            onChange={(event) => event.target.value && setSelectedDate(event.target.value)}
+            tabIndex={-1}
+            aria-hidden="true"
           />
-        </label>
+
+          <button
+            type="button"
+            className="mpr-date-step-btn"
+            onClick={() => stepSelectedDate(1)}
+            aria-label="Next day"
+            title="Next day"
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
       </div>
 
       {previewOpen && (

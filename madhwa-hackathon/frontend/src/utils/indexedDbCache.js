@@ -81,8 +81,8 @@ export async function clearAccountCache(uid) {
     console.warn('Unable to clear the offline account cache.');
   }
   try {
-    const keys = ['dismissed_orders_' + uid, 'dismissedAnnouncements:' + uid, 'seenAnnouncements:' + uid,
-      'dismissedAnnouncements', 'seenAnnouncements'];
+    // Keep per-user seen/dismissed announcement IDs so announcements only pop up once across logins.
+    const keys = ['dismissed_orders_' + uid, 'dismissedAnnouncements', 'seenAnnouncements'];
     for (const key of Object.keys(localStorage)) {
       if (keys.includes(key) || key.startsWith('karmic_deadline_notified_' + uid + ':')) {
         localStorage.removeItem(key);

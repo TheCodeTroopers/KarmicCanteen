@@ -13,10 +13,16 @@ import { useAuth } from '../../context/useAuth';
 import { getDocWithCache, docCacheKey } from '../../utils/indexedDbCache';
 import { getLocalDateString, isSundayDate, resolveDefaultMenuForDate } from '../../utils/dateUtils';
 import { ChevronLeft, ChevronRight, AlertTriangle, RefreshCw, CalendarRange } from 'lucide-react';
-import { isBookingClosed } from '../../utils/bulkBooking';
 import MonthlyDateDetailPanel from './MonthlyDateDetailPanel';
 import BulkBookingPanel from './BulkBookingPanel';
 import './MonthlyMealCalendar.css';
+
+const MEAL_DOTS = [
+  { key: 'breakfast', label: 'Breakfast' },
+  { key: 'lunch', label: 'Lunch' },
+  { key: 'snacks', label: 'Snacks' },
+  { key: 'dinner', label: 'Dinner' }
+];
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -179,27 +185,33 @@ const MonthlyMealCalendar = ({
 
 
 
-  // Match the menu editor and reports, including intentionally empty templates.
+  // Listen live to menus/default so admin menu updates reflect immediately without reloading.
   useEffect(() => {
     if (menuApiEnabled) return;
-    const loadDefaultMenu = async () => {
-      try {
-        for (const [collectionName, id] of [['menus', 'default'], ['defaultMenu', 'config'], ['dailyStaples', 'config']]) {
-          const { data, exists, fromCache } = await getDocWithCache(
+    const unsubscribe = onSnapshot(
+      doc(db, 'menus', 'default'),
+      async (snap) => {
+        if (snap.exists()) {
+          setDefaultMenu(snap.data());
+          return;
+        }
+        // Fallback to secondary legacy locations if menus/default doesn't exist
+        for (const [collectionName, id] of [['defaultMenu', 'config'], ['dailyStaples', 'config']]) {
+          const { data, exists } = await getDocWithCache(
             doc(db, collectionName, id), docCacheKey(collectionName, id)
           );
-          if (fromCache) setOffline(true);
           if (exists) {
             setDefaultMenu(data);
             return;
           }
         }
         setDefaultMenu(null);
-      } catch (e) {
-        console.error('[MonthlyMealCalendar] Error loading default menu:', e);
+      },
+      (e) => {
+        console.error('[MonthlyMealCalendar] Error listening to default menu:', e);
       }
-    };
-    loadDefaultMenu();
+    );
+    return () => unsubscribe();
   }, []);
 
   // Resolve menu for any dateStr: Sunday -> null; Date-specific -> priority; Else -> weekday/legacy default
@@ -476,10 +488,14 @@ const MonthlyMealCalendar = ({
             const isSelected = !isPast && dateStr === selectedDate;
             const isSunday = new Date(currentYear, monthIndex, day).getDay() === 0;
 
-            // Past dates are greyed out with no indicators
-            const hasMenu = !isPast && !isSunday && Boolean(menusMap[dateStr] || resolveDefaultMenuForDate(defaultMenu, dateStr));
-            const hasBooking = !isPast && Boolean(bookingsMap[dateStr] && bookingsMap[dateStr].count > 0 && bookingsMap[dateStr].status !== 'cancelled');
-            const isDeadlinePassed = !isPast && !isSunday && isBookingClosed(dateStr, deadlineHour, deadlineMinute);
+            const dayBooking = bookingsMap[dateStr];
+            const bookedMeals = !isPast && dayBooking && dayBooking.status !== 'cancelled'
+              ? (dayBooking.meals || [])
+              : [];
+            const hasBooking = bookedMeals.length > 0;
+            const bookedLabels = MEAL_DOTS
+              .filter((meal) => bookedMeals.includes(meal.key))
+              .map((meal) => meal.label);
 
             return (
               <button
@@ -488,16 +504,22 @@ const MonthlyMealCalendar = ({
                 className={`day-cell-btn ${isToday ? 'is-today' : ''} ${isSelected ? 'is-selected' : ''} ${isSunday ? 'is-sunday' : ''} ${isPast ? 'is-past' : ''} ${hasBooking ? 'is-booked' : ''}`}
                 onClick={() => handleDateClick(dateStr)}
                 disabled={isPast}
-                title={isPast ? 'Past date' : isSunday ? 'Holiday – No Meals' : undefined}
-                aria-label={`${monthName} ${day}, ${currentYear}${isPast ? ' (Past date)' : ''}${isSunday ? ' (Holiday – No Meals)' : ''}${isToday ? ' (Today)' : ''}${isSelected ? ' (Selected)' : ''}${hasMenu ? ' (Menu Available)' : ''}${hasBooking ? ' (Meal Booked)' : ''}${isDeadlinePassed ? ' (Deadline Passed)' : ''}`}
+                title={isPast ? 'Past date' : hasBooking ? `Booked: ${bookedLabels.join(', ')}` : undefined}
+                aria-label={`${monthName} ${day}, ${currentYear}${isPast ? ' (Past date)' : ''}${isToday ? ' (Today)' : ''}${isSelected ? ' (Selected)' : ''}${hasBooking ? ` (Booked: ${bookedLabels.join(', ')})` : ''}`}
                 aria-pressed={isSelected}
               >
                 <span className="day-number">{day}</span>
 
                 <div className="day-indicators-container">
-                  {hasMenu && <span className="indicator-dot dot-menu" />}
-                  {hasBooking && <span className="indicator-dot dot-booked" />}
-                  {isDeadlinePassed && <span className="indicator-dot dot-deadline" />}
+                  {MEAL_DOTS.map((meal) => (
+                    bookedMeals.includes(meal.key) && (
+                      <span
+                        key={meal.key}
+                        className={`indicator-dot dot-meal-${meal.key}`}
+                        title={meal.label}
+                      />
+                    )
+                  ))}
                 </div>
               </button>
             );
@@ -505,9 +527,12 @@ const MonthlyMealCalendar = ({
         </div>
 
         <div className="compact-legend">
-          <span><span className="legend-dot dot-menu-legend" /> Menu</span>
-          <span><span className="legend-dot dot-booked-legend" /> Booked</span>
-          <span><span className="legend-dot dot-deadline-legend" /> Closed</span>
+          {MEAL_DOTS.map((meal) => (
+            <span key={meal.key}>
+              <span className={`legend-dot dot-meal-${meal.key}`} />
+              {meal.label}
+            </span>
+          ))}
           <span className="compact-legend-hint">Tap a date to book</span>
         </div>
 

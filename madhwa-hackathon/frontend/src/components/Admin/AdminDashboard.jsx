@@ -103,7 +103,10 @@ const AdminDashboard = () => {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <Settings size={28} className="header-icon" style={{ color: 'var(--accent-primary)' }} />
-            <h1>Admin Dashboard</h1>
+            <div>
+              <h1>Admin Dashboard</h1>
+              <p className="subtitle">Manage menus and view reports</p>
+            </div>
           </div>
           {notificationPermission === 'default' && (
             <button
@@ -116,7 +119,6 @@ const AdminDashboard = () => {
             </button>
           )}
         </div>
-        <p className="subtitle">Manage menus and view reports</p>
       </div>
 
       {pushAlert && (

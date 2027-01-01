@@ -35,6 +35,10 @@ const Login = () => {
 
       // User-friendly error messages
       switch (err.code) {
+        case 'auth/user-disabled':
+          setError('You have been blocked. Please contact the Admin.');
+          break;
+
         case 'auth/user-not-found':
           setError('User not found. Please check your email.');
           break;
@@ -83,6 +87,10 @@ const Login = () => {
       console.error('Password reset error message:', err.message);
 
       switch (err.code) {
+        case 'auth/user-disabled':
+          setError('You have been blocked. Please contact the Admin.');
+          break;
+
         case 'auth/user-not-found':
           setError('No user found with this email address.');
           break;
@@ -221,39 +229,6 @@ const Login = () => {
               {loading ? 'Signing in...' : 'Sign In'}
             </button>
           </form>
-        )}
-
-        {/* Development helper: only shown on the local dev server (npm run dev) */}
-        {!isForgotPassword && import.meta.env.DEV && (
-          <div className="test-credentials">
-            <p style={{ fontSize: '12px', color: '#666', marginTop: '16px' }}>
-              Test logins
-            </p>
-            <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => {
-                  setEmail('employee@sode-edu.in');
-                  setPassword('employee@123');
-                }}
-                style={{ fontSize: '12px', padding: '6px 12px', flex: 1 }}
-              >
-                Employee
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => {
-                  setEmail('admin@sode-edu.in');
-                  setPassword('admin@123');
-                }}
-                style={{ fontSize: '12px', padding: '6px 12px', flex: 1 }}
-              >
-                Admin
-              </button>
-            </div>
-          </div>
         )}
       </div>
     </div>

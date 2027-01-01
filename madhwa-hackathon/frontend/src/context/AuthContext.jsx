@@ -17,7 +17,7 @@ async function loadRole(user, signal) {
     if (profile.error?.code === 'permission-denied') throw profile.error;
     if (profile.data?.disabled === true || profile.data?.status === 'inactive') {
       await clearAccountCache(user.uid);
-      throw new Error('Your account has been deactivated. Contact an administrator.');
+      throw new Error('You have been blocked. Please contact the Admin.');
     }
     return normalizeRole(profile.data?.role);
   }

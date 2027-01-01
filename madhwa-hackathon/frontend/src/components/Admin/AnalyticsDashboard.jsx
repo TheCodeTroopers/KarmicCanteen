@@ -63,9 +63,14 @@ const AnalyticsDashboard = () => {
     try {
       setLoading(true);
 
-      // Fetch total employees (matches employee and legacy student role in Firestore)
+      // Fetch active employees only (exclude blocked/inactive accounts; matches legacy student role too)
       const usersSnapshot = await getDocs(collection(db, 'users'));
-      const employees = usersSnapshot.docs.filter(doc => doc.data().role === 'student' || doc.data().role === 'employee');
+      const employees = usersSnapshot.docs.filter((docSnap) => {
+        const d = docSnap.data();
+        const isEmployee = d.role === 'student' || d.role === 'employee';
+        const isInactive = d.disabled === true || d.status === 'inactive';
+        return isEmployee && !isInactive;
+      });
       const totalEmployees = employees.length;
 
       // Initialize counts

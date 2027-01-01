@@ -18,6 +18,7 @@ import { menuApiEnabled } from '../../utils/menuApi';
 import { useState, useEffect } from 'react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { cacheDocument, docCacheKey } from '../../utils/indexedDbCache';
 import { WEEKDAY_KEYS, WEEKDAY_LABELS, hasAnyMealItems } from '../../utils/dateUtils';
 import {
   Coffee,
@@ -33,8 +34,16 @@ import {
   X,
   Trash2,
   Copy,
-  CalendarDays
+  CalendarDays,
+  BookmarkPlus,
+  Bookmark
 } from 'lucide-react';
+import {
+  loadMenuTemplates,
+  saveMenuTemplate,
+  deleteMenuTemplate,
+  countTemplateItems
+} from '../../utils/menuTemplates';
 import MenuManager from './MenuManager';
 import './DefaultMenuManager.css';
 
@@ -114,7 +123,26 @@ const DefaultMenuManager = () => {
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
+  const [templates, setTemplates] = useState([]);
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [templateName, setTemplateName] = useState('');
+  const [templateSaving, setTemplateSaving] = useState(false);
+  const [activeTemplate, setActiveTemplate] = useState(null); // { id, name }
+  const [templateUpdatePrompt, setTemplateUpdatePrompt] = useState(null); // { id, name, menu }
+
+  const refreshTemplates = async () => {
+    try {
+      setTemplates(await loadMenuTemplates());
+    } catch (error) {
+      console.error('Error loading menu templates:', error);
+    }
+  };
+
+  useEffect(() => {
+    refreshTemplates();
+  }, []);
 
   useEffect(() => {
     const loadDefaultMenu = async () => {
@@ -181,6 +209,7 @@ const DefaultMenuManager = () => {
       next.add(selectedDay);
       return next;
     });
+    setHasUnsavedChanges(true);
   };
 
   const handleDayChange = (dayKey) => {
@@ -194,29 +223,147 @@ const DefaultMenuManager = () => {
     showMessage('info', `Copied legacy default menu into ${WEEKDAY_LABELS[selectedDay]}. Click Save to persist.`);
   };
 
-  const handleConfirmBulkAction = () => {
-    if (confirmAction === 'apply-all') {
-      const source = normalizeMealGroup(weeklyMenus[selectedDay] || createEmptyMenu());
-      setWeeklyMenus(
-        WEEKDAY_KEYS.reduce((acc, day) => {
-          acc[day] = normalizeMealGroup(source);
-          return acc;
-        }, {})
-      );
-      setConfiguredDays(new Set(WEEKDAY_KEYS));
-      showMessage('info', `Applied ${WEEKDAY_LABELS[selectedDay]}'s menu to all days (Mon–Sat). Click Save Weekly Menus to persist.`);
-    } else if (confirmAction === 'clear-day') {
-      updateSelectedDayMenu(() => createEmptyMenu());
-      setCurrentItem({ breakfast: '', lunch: '', snacks: '', dinner: '' });
-      showMessage('info', `Cleared ${WEEKDAY_LABELS[selectedDay]}'s menu. Click Save Weekly Menus to persist.`);
-    } else if (confirmAction === 'clear-all') {
-      setWeeklyMenus(createEmptyWeekdays());
-      setLegacyMenu(createEmptyMenu());
-      setConfiguredDays(new Set(WEEKDAY_KEYS));
-      setCurrentItem({ breakfast: '', lunch: '', snacks: '', dinner: '' });
-      showMessage('info', 'Cleared all weekday menus (Mon–Sat). Click Save Weekly Menus to persist.');
+  const handleSaveAsTemplate = async (e) => {
+    e.preventDefault();
+    if (templateSaving) return;
+    try {
+      setTemplateSaving(true);
+      const next = await saveMenuTemplate({ name: templateName, menu: activeMenu });
+      const savedName = templateName.trim();
+      const savedEntry = next.find((t) => String(t.name || '').toLowerCase() === savedName.toLowerCase());
+      setTemplates(next);
+      if (savedEntry) setActiveTemplate({ id: savedEntry.id, name: savedEntry.name });
+      showMessage('success', `Saved menu template "${savedName}". You can reuse it anytime!`);
+      setTemplateName('');
+      setTemplateModalOpen(false);
+    } catch (error) {
+      showMessage('error', error.message || 'Failed to save menu template.');
+    } finally {
+      setTemplateSaving(false);
     }
+  };
+
+  const handleApplyTemplateToDay = (tpl) => {
+    setActiveTemplate({ id: tpl.id, name: tpl.name });
+    updateSelectedDayMenu(() => normalizeMealGroup(tpl));
+    showMessage('info', `Loaded "${tpl.name}" into ${WEEKDAY_LABELS[selectedDay]}. Click Save Weekly Menus to persist.`);
+  };
+
+  const persistWeeklyMenus = async (nextWeeklyMenus, nextConfiguredDays, nextLegacyMenu, successMsg) => {
+    try {
+      setSaving(true);
+
+      const weekdaysPayload = {};
+      WEEKDAY_KEYS.forEach((day) => {
+        if (nextConfiguredDays.has(day) || hasAnyMealItems(nextWeeklyMenus[day])) {
+          weekdaysPayload[day] = normalizeMealGroup(nextWeeklyMenus[day]);
+        }
+      });
+
+      const topLevelSource = hasAnyMealItems(nextLegacyMenu)
+        ? nextLegacyMenu
+        : weekdaysPayload.monday || createEmptyMenu();
+
+      const payload = {
+        breakfast: topLevelSource.breakfast.map(normalizeMenuItem),
+        lunch: topLevelSource.lunch.map(normalizeMenuItem),
+        snacks: topLevelSource.snacks.map(normalizeMenuItem),
+        dinner: topLevelSource.dinner.map(normalizeMenuItem),
+        weekdays: weekdaysPayload,
+        updatedAt: new Date().toISOString()
+      };
+
+      if (menuApiEnabled) {
+        await api('/default-menus', { method: 'PUT', body: payload });
+      } else {
+        await setDoc(doc(db, 'menus', 'default'), payload);
+        await cacheDocument(docCacheKey('menus', 'default'), payload);
+        for (const col of ['dailyStaples', 'defaultMenu']) {
+          try {
+            await setDoc(doc(db, col, 'config'), payload);
+            await cacheDocument(docCacheKey(col, 'config'), payload);
+          } catch (error) {
+            console.warn('Could not update secondary menu', col, error);
+          }
+        }
+      }
+      setHasUnsavedChanges(false);
+      showMessage('success', successMsg);
+      return true;
+    } catch (error) {
+      console.error('Error saving default menu:', error);
+      showMessage('error', `Failed to save Default Menu: ${error.message || 'Permission denied'}`);
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleApplyTemplateToAll = async (tpl) => {
+    const source = normalizeMealGroup(tpl);
+    const nextWeekdays = WEEKDAY_KEYS.reduce((acc, day) => {
+      acc[day] = normalizeMealGroup(source);
+      return acc;
+    }, {});
+    const nextConfigured = new Set(WEEKDAY_KEYS);
+    setWeeklyMenus(nextWeekdays);
+    setLegacyMenu(normalizeMealGroup(source));
+    setConfiguredDays(nextConfigured);
+    setActiveTemplate({ id: tpl.id, name: tpl.name });
+    await persistWeeklyMenus(
+      nextWeekdays,
+      nextConfigured,
+      source,
+      `Applied "${tpl.name}" to all days (Mon–Sat) and saved!`
+    );
+  };
+
+  const handleDeleteTemplate = async (tpl) => {
+    if (!window.confirm(`Delete saved template "${tpl.name}"?`)) return;
+    try {
+      setTemplates(await deleteMenuTemplate(tpl.id));
+      if (activeTemplate?.id === tpl.id) setActiveTemplate(null);
+      showMessage('success', `Deleted template "${tpl.name}".`);
+    } catch (error) {
+      showMessage('error', error.message || 'Failed to delete template.');
+    }
+  };
+
+  const handleConfirmBulkAction = async () => {
+    const action = confirmAction;
     setConfirmAction(null);
+    if (action === 'apply-all') {
+      const source = normalizeMealGroup(weeklyMenus[selectedDay] || createEmptyMenu());
+      const nextWeekdays = WEEKDAY_KEYS.reduce((acc, day) => {
+        acc[day] = normalizeMealGroup(source);
+        return acc;
+      }, {});
+      const nextConfigured = new Set(WEEKDAY_KEYS);
+      setWeeklyMenus(nextWeekdays);
+      setLegacyMenu(normalizeMealGroup(source));
+      setConfiguredDays(nextConfigured);
+      await persistWeeklyMenus(
+        nextWeekdays,
+        nextConfigured,
+        source,
+        `Applied ${WEEKDAY_LABELS[selectedDay]}'s menu to all days (Mon–Sat) and saved!`
+      );
+    } else if (action === 'clear-all') {
+      const nextWeekdays = createEmptyWeekdays();
+      const nextConfigured = new Set(WEEKDAY_KEYS);
+      const nextLegacy = createEmptyMenu();
+      setWeeklyMenus(nextWeekdays);
+      setLegacyMenu(nextLegacy);
+      setConfiguredDays(nextConfigured);
+      setActiveTemplate(null);
+      setCurrentItem({ breakfast: '', lunch: '', snacks: '', dinner: '' });
+      await persistWeeklyMenus(
+        nextWeekdays,
+        nextConfigured,
+        nextLegacy,
+        'Cleared all weekday menus (Mon–Sat) and saved!'
+      );
+    }
   };
 
   const handleAddItem = (mealType) => {
@@ -270,48 +417,36 @@ const DefaultMenuManager = () => {
   };
 
   const handleSave = async () => {
-    try {
-      setSaving(true);
-
-      const weekdaysPayload = {};
-      WEEKDAY_KEYS.forEach((day) => {
-        if (configuredDays.has(day) || hasAnyMealItems(weeklyMenus[day])) {
-          weekdaysPayload[day] = normalizeMealGroup(weeklyMenus[day]);
-        }
+    const saved = await persistWeeklyMenus(
+      weeklyMenus,
+      configuredDays,
+      legacyMenu,
+      'Weekly default menus saved successfully!'
+    );
+    if (saved && activeTemplate && templates.some((t) => t.id === activeTemplate.id) && getDayTotalItems(selectedDay) > 0) {
+      setTemplateUpdatePrompt({
+        id: activeTemplate.id,
+        name: activeTemplate.name,
+        menu: normalizeMealGroup(activeMenu)
       });
+    }
+  };
 
-      // Preserve legacy top-level fields if they exist, or seed from Monday if empty
-      const topLevelSource = hasAnyMealItems(legacyMenu)
-        ? legacyMenu
-        : weekdaysPayload.monday || createEmptyMenu();
-
-      const payload = {
-        breakfast: topLevelSource.breakfast.map(normalizeMenuItem),
-        lunch: topLevelSource.lunch.map(normalizeMenuItem),
-        snacks: topLevelSource.snacks.map(normalizeMenuItem),
-        dinner: topLevelSource.dinner.map(normalizeMenuItem),
-        weekdays: weekdaysPayload,
-        updatedAt: new Date().toISOString()
-      };
-
-      if (menuApiEnabled) {
-        await api('/default-menus', { method: 'PUT', body: payload });
-      } else {
-        await setDoc(doc(db, 'menus', 'default'), payload);
-        for (const collection of ['dailyStaples', 'defaultMenu']) {
-          try {
-            await setDoc(doc(db, collection, 'config'), payload);
-          } catch (error) {
-            console.warn('Could not update secondary menu', collection, error);
-          }
-        }
-      }
-      showMessage('success', 'Weekly default menus saved successfully!');
+  const handleConfirmUpdateTemplate = async () => {
+    if (!templateUpdatePrompt || templateSaving) return;
+    try {
+      setTemplateSaving(true);
+      const next = await saveMenuTemplate({
+        name: templateUpdatePrompt.name,
+        menu: templateUpdatePrompt.menu
+      });
+      setTemplates(next);
+      showMessage('success', `Updated saved template "${templateUpdatePrompt.name}"!`);
+      setTemplateUpdatePrompt(null);
     } catch (error) {
-      console.error('Error saving default menu:', error);
-      showMessage('error', `Failed to save Default Menu: ${error.message || 'Permission denied'}`);
+      showMessage('error', error.message || 'Failed to update saved template.');
     } finally {
-      setSaving(false);
+      setTemplateSaving(false);
     }
   };
 
@@ -368,7 +503,7 @@ const DefaultMenuManager = () => {
       </div>
 
       {editorMode === 'date' ? (
-        <MenuManager />
+        <MenuManager onTemplatesChanged={setTemplates} />
       ) : (
         <>
           <div className="manager-header">
@@ -386,22 +521,25 @@ const DefaultMenuManager = () => {
               <button
                 type="button"
                 className="btn btn-secondary menu-utility-btn"
+                onClick={() => {
+                  setTemplateName('');
+                  setTemplateModalOpen(true);
+                }}
+                disabled={saving || getDayTotalItems(selectedDay) === 0}
+                title={`Save ${WEEKDAY_LABELS[selectedDay]}'s menu as a reusable template`}
+              >
+                <BookmarkPlus size={15} />
+                <span>Save as Template</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary menu-utility-btn"
                 onClick={() => setConfirmAction('apply-all')}
                 disabled={saving || getDayTotalItems(selectedDay) === 0}
                 title={`Copy ${WEEKDAY_LABELS[selectedDay]}'s menu to Monday–Saturday`}
               >
                 <Copy size={15} />
                 <span>Apply to All Days</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary menu-utility-btn is-danger-outline"
-                onClick={() => setConfirmAction('clear-day')}
-                disabled={saving || getDayTotalItems(selectedDay) === 0}
-                title={`Clear all items for ${WEEKDAY_LABELS[selectedDay]}`}
-              >
-                <Trash2 size={15} />
-                <span>Clear {WEEKDAY_LABELS[selectedDay]}</span>
               </button>
               <button
                 type="button"
@@ -413,14 +551,6 @@ const DefaultMenuManager = () => {
                 <Trash2 size={15} />
                 <span>Clear All</span>
               </button>
-              <button
-                className="btn btn-primary save-btn"
-                onClick={handleSave}
-                disabled={saving}
-              >
-                <Save size={16} style={{ marginRight: '6px' }} />
-                {saving ? 'Saving...' : 'Save Weekly Menus'}
-              </button>
             </div>
           </div>
 
@@ -430,6 +560,54 @@ const DefaultMenuManager = () => {
           {message.type === 'error' && <AlertTriangle size={16} style={{ marginRight: '6px' }} />}
           {message.type === 'info' && <Info size={16} style={{ marginRight: '6px' }} />}
           {message.text}
+        </div>
+      )}
+
+      {/* Saved Reusable Menu Templates */}
+      {templates.length > 0 && (
+        <div className="saved-templates-panel">
+          <div className="saved-templates-header">
+            <Bookmark size={16} />
+            <strong>Saved Menu Templates ({templates.length})</strong>
+            <span>Reuse any saved menu on one day or across Mon–Sat</span>
+          </div>
+          <div className="saved-templates-list">
+            {templates.map((tpl) => (
+              <div key={tpl.id} className="saved-template-card">
+                <div className="saved-template-info">
+                  <strong>{tpl.name}</strong>
+                  <span>{countTemplateItems(tpl)} items</span>
+                </div>
+                <div className="saved-template-actions">
+                  <button
+                    type="button"
+                    className="btn-tpl-action"
+                    onClick={() => handleApplyTemplateToDay(tpl)}
+                    title={`Load "${tpl.name}" into ${WEEKDAY_LABELS[selectedDay]}`}
+                  >
+                    Use on {WEEKDAY_LABELS[selectedDay].slice(0, 3)}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-tpl-action is-primary"
+                    onClick={() => handleApplyTemplateToAll(tpl)}
+                    title={`Apply "${tpl.name}" to Monday–Saturday`}
+                  >
+                    All Days
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-tpl-delete"
+                    onClick={() => handleDeleteTemplate(tpl)}
+                    title={`Delete "${tpl.name}"`}
+                    aria-label={`Delete template ${tpl.name}`}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -546,7 +724,95 @@ const DefaultMenuManager = () => {
           );
         })}
       </div>
+
+      {hasUnsavedChanges && (
+        <div className="default-menu-save-bar">
+          <span className="unsaved-hint">You have unsaved changes</span>
+          <button
+            type="button"
+            className="btn btn-primary save-btn"
+            onClick={handleSave}
+            disabled={saving}
+          >
+            <Save size={16} style={{ marginRight: '6px' }} />
+            {saving ? 'Saving...' : 'Save Weekly Menus'}
+          </button>
+        </div>
+      )}
         </>
+      )}
+
+      {templateModalOpen && (
+        <div className="menu-confirm-overlay" onClick={() => !templateSaving && setTemplateModalOpen(false)}>
+          <form
+            className="menu-confirm-card"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSaveAsTemplate}
+          >
+            <h3>Save Menu as Template</h3>
+            <p>
+              Save <strong>{WEEKDAY_LABELS[selectedDay]}</strong>&apos;s menu ({getDayTotalItems(selectedDay)} items) so you can reuse it on any day or date later.
+            </p>
+            <input
+              type="text"
+              className="template-name-input"
+              placeholder="e.g., Regular Veg Menu, Festival Special"
+              value={templateName}
+              onChange={(e) => setTemplateName(e.target.value)}
+              maxLength={60}
+              required
+              autoFocus
+            />
+            <div className="menu-confirm-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setTemplateModalOpen(false)}
+                disabled={templateSaving}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={templateSaving || !templateName.trim()}
+              >
+                {templateSaving ? 'Saving...' : 'Save Template'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {templateUpdatePrompt && (
+        <div className="menu-confirm-overlay" onClick={() => !templateSaving && setTemplateUpdatePrompt(null)}>
+          <div className="menu-confirm-card" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <h3>Update saved template?</h3>
+            <p>
+              Do you want to make these changes in the saved template <strong>{templateUpdatePrompt.name}</strong> as well?
+            </p>
+            <div className="menu-confirm-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setTemplateUpdatePrompt(null)}
+                disabled={templateSaving}
+              >
+                No, keep template
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleConfirmUpdateTemplate}
+                disabled={templateSaving}
+              >
+                {templateSaving ? 'Updating...' : 'Yes, update template'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {confirmAction && (
@@ -555,16 +821,12 @@ const DefaultMenuManager = () => {
             <h3>
               {confirmAction === 'apply-all'
                 ? `Apply ${WEEKDAY_LABELS[selectedDay]}'s menu to all days?`
-                : confirmAction === 'clear-day'
-                  ? `Clear ${WEEKDAY_LABELS[selectedDay]}'s menu?`
-                  : 'Clear all weekday menus?'}
+                : 'Clear all weekday menus?'}
             </h3>
             <p>
               {confirmAction === 'apply-all'
-                ? `This replaces the menu items on Monday–Saturday with ${WEEKDAY_LABELS[selectedDay]}'s current menu. Click Save Weekly Menus afterward to publish.`
-                : confirmAction === 'clear-day'
-                  ? `This removes all Breakfast, Lunch, Snacks, and Dinner items from ${WEEKDAY_LABELS[selectedDay]}. Click Save Weekly Menus afterward to publish.`
-                  : 'This removes all Breakfast, Lunch, Snacks, and Dinner items from Monday–Saturday and clears the legacy default. Click Save Weekly Menus afterward to publish.'}
+                ? `This replaces the menu items on Monday–Saturday with ${WEEKDAY_LABELS[selectedDay]}'s current menu and saves immediately.`
+                : 'This removes all Breakfast, Lunch, Snacks, and Dinner items from Monday–Saturday and saves immediately.'}
             </p>
             <div className="menu-confirm-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setConfirmAction(null)}>
@@ -575,7 +837,7 @@ const DefaultMenuManager = () => {
                 className={confirmAction === 'apply-all' ? 'btn btn-primary' : 'btn btn-danger'}
                 onClick={handleConfirmBulkAction}
               >
-                {confirmAction === 'apply-all' ? 'Apply to All' : confirmAction === 'clear-day' ? `Clear ${WEEKDAY_LABELS[selectedDay]}` : 'Clear All'}
+                {confirmAction === 'apply-all' ? 'Apply to All' : 'Clear All'}
               </button>
             </div>
           </div>

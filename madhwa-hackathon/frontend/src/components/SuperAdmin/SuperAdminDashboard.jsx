@@ -647,10 +647,13 @@ const SuperAdminDashboard = () => {
         const roleLabel = userToToggleStatus.role === 'admin' ? 'Administrator' : 'Employee';
         return (
           <div className="superadmin-modal-overlay" onClick={() => !actionLoading && setUserToToggleStatus(null)}>
-            <div className="superadmin-modal-card" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="superadmin-modal-card delete-dialog-card" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
               <div className="delete-dialog-header">
-                <div className="delete-icon-badge">
-                  {inactive ? <CheckCircle2 size={24} style={{ color: '#059669' }} /> : <Ban size={24} />}
+                <div
+                  className="delete-icon-badge"
+                  style={inactive ? { background: 'rgba(5, 150, 105, 0.12)', color: '#059669' } : undefined}
+                >
+                  {inactive ? <CheckCircle2 size={24} /> : <Ban size={24} />}
                 </div>
                 <button className="modal-close-btn" onClick={() => setUserToToggleStatus(null)} disabled={actionLoading} aria-label="Close"><X size={18} /></button>
               </div>
@@ -683,7 +686,7 @@ const SuperAdminDashboard = () => {
 
       {adminToRemove && (
   <div className="superadmin-modal-overlay" onClick={() => !actionLoading && setAdminToRemove(null)}>
-    <div className="superadmin-modal-card" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+    <div className="superadmin-modal-card delete-dialog-card" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
       <div className="delete-dialog-header">
         <div className="delete-icon-badge"><AlertCircle size={24} /></div>
         <button className="modal-close-btn" onClick={() => setAdminToRemove(null)} disabled={actionLoading} aria-label="Close"><X size={18} /></button>

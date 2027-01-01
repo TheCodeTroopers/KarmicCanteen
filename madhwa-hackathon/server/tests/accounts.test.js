@@ -58,8 +58,11 @@ function setup(vercel = false) {
       const writes = [];
       await fn({
         get: query => query.get(),
-        create: (ref, data) => writes.push(() => ref.name === 'accountAudit'
-          ? audit.push(data) : profiles.set(ref.uid, data)),
+        create: (ref, data) => writes.push(() => {
+          if (ref.name === 'accountAudit') return audit.push(data);
+          if (profiles.has(ref.uid)) throw Object.assign(new Error('Document already exists'), { code: 6 });
+          profiles.set(ref.uid, data);
+        }),
         update: (ref, data) => writes.push(() => Object.assign(profiles.get(ref.uid), data)),
         delete: ref => writes.push(() => profiles.delete(ref.uid))
       });
@@ -175,4 +178,42 @@ test('failed profile writes compensate Auth changes and deletion can be retried'
   await core.deleteUserAccountCore(root, uid);
   assert.equal(profiles.size, 0);
   assert.deepEqual(audit.map(entry => entry.action), ['create', 'delete']);
+});
+
+test('setUserStatusCore updates existing profile without recreating it, enforces roles and rolls back on failure', async () => {
+  const { core, accounts, profiles, fail, audit } = setup();
+  const { uid } = await core.createUserAccountCore(root, employee);
+  const { uid: adminUid } = await core.createUserAccountCore(root, {
+    ...employee, email: 'admin2@example.test', role: 'admin', employeeId: ''
+  });
+
+  // Block employee -> updates existing doc (keeps original fields!)
+  const blocked = await core.setUserStatusCore({ uid: 'a1', role: 'admin' }, uid, true);
+  assert.equal(blocked.status, 'inactive');
+  assert.equal(accounts.get(uid).disabled, true);
+  assert.equal(profiles.get(uid).email, 'test@example.test');
+  assert.equal(profiles.get(uid).disabled, true);
+  assert.equal(profiles.get(uid).status, 'inactive');
+
+  // Admin cannot block another admin
+  await assert.rejects(core.setUserStatusCore({ uid: 'a1', role: 'admin' }, adminUid, true), { status: 403 });
+  // Cannot block self
+  await assert.rejects(core.setUserStatusCore({ uid: adminUid, role: 'admin' }, adminUid, true), { status: 400 });
+
+  // Super admin can block admin
+  await core.setUserStatusCore(root, adminUid, true);
+  assert.equal(accounts.get(adminUid).disabled, true);
+
+  // Reactivate employee
+  const active = await core.setUserStatusCore(root, uid, false);
+  assert.equal(active.status, 'active');
+  assert.equal(accounts.get(uid).disabled, false);
+  assert.equal(profiles.get(uid).disabled, false);
+  assert.equal(profiles.get(uid).status, 'active');
+
+  // Roll back Auth disabled state if Firestore write fails
+  fail.write = true;
+  await assert.rejects(core.setUserStatusCore(root, uid, true));
+  assert.equal(accounts.get(uid).disabled, false);
+  assert.deepEqual(audit.map(entry => entry.action), ['create', 'create', 'deactivate', 'deactivate', 'activate']);
 });

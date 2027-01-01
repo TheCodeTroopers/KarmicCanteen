@@ -3,13 +3,14 @@
 // 26 Jan). Sundays are skipped as the weekly holiday, dates whose booking has
 // closed are skipped, and days already booked are kept unless the employee
 // chooses to change them. Each day is saved as its own booking.
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { doc, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { bookingApiEnabled, bookings } from '../../utils/bookingApi';
 import { useAuth } from '../../context/useAuth';
 import { cacheDocument, docCacheKey, getDocWithCache } from '../../utils/indexedDbCache';
 import { formatBulkDate, parseBulkDate } from '../../utils/bulkDate';
+import { getLocalDateString, parseLocalDate } from '../../utils/dateUtils';
 import { buildBookingPayload, createEmptyMealChoices } from '../../utils/mealSelectionUtils';
 import {
   MAX_RANGE_DAYS,
@@ -30,40 +31,61 @@ const MEALS = [
   { key: 'dinner', label: 'Dinner', icon: ChefHat },
 ];
 
-function BulkDateField({ label, text, value, min, max = '2099-12-31', disabled, onChange }) {
+const formatReadableDate = (dateStr, fallback) => {
+  const d = parseLocalDate(dateStr);
+  if (!d) return fallback;
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+};
+
+function BulkDateField({ label, value, min, max = '2099-12-31', disabled, placeholder, onChange }) {
   const id = 'bulk-' + label.toLowerCase();
+  const inputRef = useRef(null);
+
+  const openPicker = () => {
+    if (disabled) return;
+    const input = inputRef.current;
+    if (!input) return;
+    if (typeof input.showPicker === 'function') {
+      try {
+        input.showPicker();
+        return;
+      } catch {
+        // Fallback below if browser blocks showPicker
+      }
+    }
+    input.focus();
+    input.click();
+  };
+
   return (
     <div className="bulk-field">
-      <label htmlFor={id}>{label} (DD/MM/YY)</label>
+      <label htmlFor={id}>{label}</label>
       <div className="bulk-date-control">
-        <input
+        <button
           id={id}
-          type="text"
-          inputMode="numeric"
-          placeholder="DD/MM/YY"
-          value={text}
+          type="button"
+          className={`bulk-date-btn ${value ? '' : 'is-placeholder'}`}
           disabled={disabled}
-          aria-invalid={Boolean(text && (!value || value < min || value > max))}
+          onClick={openPicker}
+        >
+          <CalendarRange size={16} className="bulk-date-btn-icon" aria-hidden="true" />
+          <span>{formatReadableDate(value, placeholder)}</span>
+        </button>
+        <input
+          ref={inputRef}
+          type="date"
+          className="bulk-date-hidden"
+          aria-label={`Choose ${label} date from calendar`}
+          min={min}
+          max={max}
+          value={value || ''}
+          disabled={disabled}
+          tabIndex={-1}
           onChange={(event) => {
-            const next = event.target.value;
-            onChange(/^\d{6}$/.test(next) ? next.replace(/(..)(..)(..)/, '$1/$2/$3') : next);
+            const picker = event.target;
+            if (picker.validity.valid) onChange(picker.value ? formatBulkDate(picker.value) : '');
           }}
         />
-        <label className="bulk-picker">
-          <CalendarRange size={17} aria-hidden="true" />
-          <input
-            type="date"
-            aria-label={`Choose ${label} date from calendar`}
-            min={min}
-            max={max}
-            value={value}
-            disabled={disabled}
-            onChange={(event) => {
-              const picker = event.target;
-              if (picker.validity.valid) onChange(picker.value ? formatBulkDate(picker.value) : '');
-            }}
-          />
-        </label>
       </div>
     </div>
   );
@@ -295,13 +317,68 @@ const BulkBookingPanel = ({
         </div>
         <p className="booking-pop-deadline">Book the same meals for every day.</p>
 
+        <div className="bulk-presets" role="group" aria-label="Quick date ranges">
+          {[
+            {
+              label: 'This week',
+              compute: () => {
+                const start = parseLocalDate(firstBookable) || new Date();
+                const day = start.getDay();
+                const daysToSat = day === 0 ? 6 : 6 - day;
+                const end = new Date(start);
+                end.setDate(start.getDate() + daysToSat);
+                return [firstBookable, getLocalDateString(end)];
+              }
+            },
+            { label: '1 week', compute: () => [firstBookable, addDays(firstBookable, 6)] },
+            { label: '2 weeks', compute: () => [firstBookable, addDays(firstBookable, 13)] },
+            {
+              label: 'This month',
+              compute: () => {
+                const start = parseLocalDate(firstBookable) || new Date();
+                const end = new Date(start.getFullYear(), start.getMonth() + 1, 0);
+                return [firstBookable, getLocalDateString(end)];
+              }
+            }
+          ].map((preset) => {
+            const [pFrom, pTo] = preset.compute();
+            const isActive = from === pFrom && to === pTo;
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                className={`bulk-preset-btn ${isActive ? 'active' : ''}`}
+                disabled={saving}
+                onClick={() => {
+                  setResult(null);
+                  setFrom(formatBulkDate(pFrom));
+                  setTo(formatBulkDate(pTo));
+                }}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="bulk-range">
-          <BulkDateField label="From" text={fromText} value={from} min={firstBookable}
-            onChange={(text) => { setResult(null); setFrom(text); }} disabled={saving} />
-          <BulkDateField label="To" text={toText} value={to}
+          <BulkDateField
+            label="From"
+            value={from}
+            min={firstBookable}
+            placeholder="Pick start date"
+            onChange={(text) => { setResult(null); setFrom(text); }}
+            disabled={saving}
+          />
+          <BulkDateField
+            label="To"
+            value={to}
             min={from > firstBookable ? from : firstBookable}
             max={lastDay.startsWith('20') ? lastDay : undefined}
-            onChange={(text) => { setResult(null); setTo(text); }} disabled={saving} />
+            placeholder="Pick end date"
+            onChange={(text) => { setResult(null); setTo(text); }}
+            disabled={saving}
+          />
         </div>
 
         <p className="bulk-section-label">Meals</p>

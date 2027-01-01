@@ -496,22 +496,29 @@ box-shadow:0 20px 40px rgba(0,0,0,.08);
   border-color: #21808d;
 }
 
-/* Toggle */
-.availability-toggle {
+/* Toggle (scoped above .default-menu-manager so nesting never expands .toggle-slider) */
+.menu-manager .availability-toggle,
+.default-menu-manager .menu-manager .availability-toggle {
   position: relative;
   display: inline-block;
   width: 42px;
   height: 23px;
+  padding: 0;
+  border: none;
+  background: transparent;
   flex-shrink: 0;
+  cursor: pointer;
 }
 
-.availability-toggle input {
+.menu-manager .availability-toggle input,
+.default-menu-manager .menu-manager .availability-toggle input {
   opacity: 0;
   width: 0;
   height: 0;
 }
 
-.toggle-slider {
+.menu-manager .toggle-slider,
+.default-menu-manager .menu-manager .toggle-slider {
   position: absolute;
   cursor: pointer;
   inset: 0;
@@ -520,7 +527,8 @@ box-shadow:0 20px 40px rgba(0,0,0,.08);
   transition: 0.2s;
 }
 
-.toggle-slider::before {
+.menu-manager .toggle-slider::before,
+.default-menu-manager .menu-manager .toggle-slider::before {
   content: "";
   position: absolute;
   width: 17px;
@@ -532,11 +540,13 @@ box-shadow:0 20px 40px rgba(0,0,0,.08);
   transition: 0.2s;
 }
 
-.availability-toggle input:checked + .toggle-slider {
+.menu-manager .availability-toggle input:checked + .toggle-slider,
+.default-menu-manager .menu-manager .availability-toggle input:checked + .toggle-slider {
   background-color: #21808d;
 }
 
-.availability-toggle input:checked + .toggle-slider::before {
+.menu-manager .availability-toggle input:checked + .toggle-slider::before,
+.default-menu-manager .menu-manager .availability-toggle input:checked + .toggle-slider::before {
   transform: translateX(19px);
 }
 

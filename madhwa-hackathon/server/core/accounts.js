@@ -71,8 +71,9 @@ function accountService(admin, generatePassword, sendSetupEmail) {
         }
       }
       if (action === 'delete') tx.delete(ref, { lastUpdateTime: before.updateTime });
-      else if (action === 'update') tx.update(ref, data, { lastUpdateTime: before.updateTime });
-      else tx.create(ref, data);
+      else if (['update', 'deactivate', 'activate'].includes(action)) {
+        tx.update(ref, data, { lastUpdateTime: before.updateTime });
+      } else tx.create(ref, data);
       tx.create(audit, { actorUid: caller.uid, targetUid: uid, action, timestamp: timestamp() });
     });
   }

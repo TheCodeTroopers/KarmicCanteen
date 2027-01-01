@@ -21,7 +21,8 @@
   font-family: var(--font-heading);
   font-size: var(--font-size-3xl);
   color: var(--text-primary);
-  margin-bottom: var(--space-xs);
+  margin: 0;
+  line-height: 1.15;
   font-weight: var(--font-weight-extrabold);
   letter-spacing: -0.02em;
 }
@@ -29,7 +30,8 @@
 .admin-header .subtitle {
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
-  margin: 0;
+  margin: 4px 0 0 0;
+  text-align: left;
 }
 
 /* Tab Navigation - Pill Style */

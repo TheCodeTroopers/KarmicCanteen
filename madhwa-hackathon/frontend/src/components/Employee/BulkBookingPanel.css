@@ -4,6 +4,39 @@
   color: var(--accent-primary, #1a6dcc);
 }
 
+.bulk-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.bulk-preset-btn {
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #334155;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.bulk-preset-btn:hover:not(:disabled) {
+  border-color: var(--accent-primary, #1a6dcc);
+  color: var(--accent-primary, #1a6dcc);
+  background: #f0f7ff;
+}
+
+.bulk-preset-btn.active {
+  background: var(--accent-primary, #1a6dcc);
+  border-color: var(--accent-primary, #1a6dcc);
+  color: #ffffff;
+}
+
 .bulk-range {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -18,51 +51,77 @@
   min-width: 0;
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-secondary, #64748b);
+  color: var(--text-secondary, #475569);
 }
 
 .bulk-date-control {
   position: relative;
 }
 
-.bulk-picker {
-  position: absolute;
-  inset: 0 0 0 auto;
-  width: 36px;
-  display: grid;
-  place-items: center;
-}
-
-.bulk-picker input,
-.bulk-picker input::-webkit-calendar-picker-indicator {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.bulk-field input[type="text"] {
+.bulk-date-btn {
   width: 100%;
   min-width: 0;
-  height: 40px;
-  padding: 0 36px 0 8px;
-  border: 1px solid #e2e8f0;
+  height: 42px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1.5px solid #94a3b8;
   border-radius: 10px;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-primary, #0f172a);
   background: #ffffff;
+  color: var(--text-primary, #0f172a);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
 
-.bulk-picker:focus-within,
-.bulk-field input[type="text"]:focus {
-  outline: 2px solid rgba(26, 109, 204, 0.25);
+.bulk-date-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bulk-date-btn.is-placeholder {
+  color: #64748b;
+  font-weight: 500;
+}
+
+.bulk-date-btn-icon {
+  flex-shrink: 0;
+  color: var(--accent-primary, #1a6dcc);
+}
+
+.bulk-date-btn:hover:not(:disabled) {
   border-color: var(--accent-primary, #1a6dcc);
+  background: #f0f7ff;
+}
+
+.bulk-date-btn:focus-visible {
+  outline: none;
+  border-color: var(--accent-primary, #1a6dcc);
+  box-shadow: 0 0 0 3px rgba(26, 109, 204, 0.2);
+}
+
+.bulk-date-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.bulk-date-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (max-width: 480px) {
+  .bulk-range {
+    grid-template-columns: 1fr;
+  }
 }
 
 .bulk-section-label {

@@ -5,8 +5,26 @@ import { useState, useEffect } from 'react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { sendAdminEventNotification } from '../../utils/adminApi';
+import { cacheDocument, docCacheKey } from '../../utils/indexedDbCache';
 import { Settings2, Calendar, Lightbulb, CheckCircle2, AlertTriangle, AlarmClock } from 'lucide-react';
 import './AdminSettings.css';
+
+const HOURS_12 = Array.from({ length: 12 }, (_, i) => i + 1);
+const MINUTES_60 = Array.from({ length: 60 }, (_, i) => i);
+
+const to12Hour = (hour24) => {
+  const h = Number(hour24);
+  if (h === 0) return { hour12: 12, period: 'AM' };
+  if (h === 12) return { hour12: 12, period: 'PM' };
+  if (h > 12) return { hour12: h - 12, period: 'PM' };
+  return { hour12: h, period: 'AM' };
+};
+
+const to24Hour = (hour12, period) => {
+  const h = Number(hour12);
+  if (period === 'AM') return h === 12 ? 0 : h;
+  return h === 12 ? 12 : h + 12;
+};
 
 const AdminSettings = () => {
   const [deadlineHour, setDeadlineHour] = useState(21);
@@ -45,7 +63,9 @@ const AdminSettings = () => {
       if (menuApiEnabled) {
         await api('/settings', { method: 'PATCH', body, timeout: 60000 });
       } else {
-        await setDoc(doc(db, 'settings', 'deadline'), { ...body, updatedAt: new Date().toISOString() });
+        const payload = { ...body, updatedAt: new Date().toISOString() };
+        await setDoc(doc(db, 'settings', 'deadline'), payload);
+        await cacheDocument(docCacheKey('settings', 'deadline'), payload);
       }
 
       showMessage('success', 'Deadline time updated successfully!');
@@ -118,37 +138,64 @@ const AdminSettings = () => {
                 </div>
               </div>
 
-              <div className="time-inputs">
-                <div className="input-group">
-                  <label htmlFor="hour">Hour (0-23)</label>
-                  <input
-                    id="hour"
-                    type="number"
-                    min="0"
-                    max="23"
-                    value={deadlineHour}
-                    onChange={(e) => setDeadlineHour(e.target.value)}
-                    required
-                  />
-                  <span className="input-hint">24-hour format</span>
-                </div>
+              {(() => {
+                const { hour12, period } = to12Hour(deadlineHour);
+                return (
+                  <div className="time-inputs">
+                    <div className="input-group">
+                      <label htmlFor="hour-select">Hour</label>
+                      <select
+                        id="hour-select"
+                        className="time-select"
+                        value={hour12}
+                        onChange={(e) => setDeadlineHour(to24Hour(e.target.value, period))}
+                      >
+                        {HOURS_12.map((h) => (
+                          <option key={h} value={h}>{String(h).padStart(2, '0')}</option>
+                        ))}
+                      </select>
+                    </div>
 
-                <div className="time-separator">:</div>
+                    <div className="time-separator" aria-hidden="true">:</div>
 
-                <div className="input-group">
-                  <label htmlFor="minute">Minute (0-59)</label>
-                  <input
-                    id="minute"
-                    type="number"
-                    min="0"
-                    max="59"
-                    value={deadlineMinute}
-                    onChange={(e) => setDeadlineMinute(e.target.value)}
-                    required
-                  />
-                  <span className="input-hint">Minutes</span>
-                </div>
-              </div>
+                    <div className="input-group">
+                      <label htmlFor="minute-select">Minute</label>
+                      <select
+                        id="minute-select"
+                        className="time-select"
+                        value={Number(deadlineMinute)}
+                        onChange={(e) => setDeadlineMinute(Number(e.target.value))}
+                      >
+                        {MINUTES_60.map((m) => (
+                          <option key={m} value={m}>{String(m).padStart(2, '0')}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="input-group">
+                      <span className="input-group-label">AM / PM</span>
+                      <div className="period-toggle" role="group" aria-label="Select AM or PM">
+                        <button
+                          type="button"
+                          className={`period-btn ${period === 'AM' ? 'active' : ''}`}
+                          onClick={() => setDeadlineHour(to24Hour(hour12, 'AM'))}
+                          aria-pressed={period === 'AM'}
+                        >
+                          AM
+                        </button>
+                        <button
+                          type="button"
+                          className={`period-btn ${period === 'PM' ? 'active' : ''}`}
+                          onClick={() => setDeadlineHour(to24Hour(hour12, 'PM'))}
+                          aria-pressed={period === 'PM'}
+                        >
+                          PM
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="quick-presets">
                 <p className="presets-label">Quick Presets:</p>

@@ -53,7 +53,7 @@ function firebaseIdentityProvider(admin) {
     // Read on every request so a role change or deactivation takes effect without a new token.
     const profile = await admin.firestore().collection('users').doc(decoded.uid).get();
     if (profile.exists && (profile.get('disabled') === true || profile.get('status') === 'inactive')) {
-      throw new AppError(403, 'permission-denied', 'Your account has been deactivated. Contact an administrator.');
+      throw new AppError(403, 'permission-denied', 'You have been blocked. Please contact the Admin.');
     }
     const stored = profile.exists && profile.get('role');
     const role = stored === 'student' ? 'employee' : stored;
