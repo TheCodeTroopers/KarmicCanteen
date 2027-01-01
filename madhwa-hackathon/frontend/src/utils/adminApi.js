@@ -1,4 +1,4 @@
-import { request, getAdminApiBaseUrl } from './api';
+import { api, apiEnabled, request, getAdminApiBaseUrl } from './api';
 
 export { getAdminApiBaseUrl };
 const post = (path, body) => request('/api/' + path, { method: 'POST', body, timeout: 60000 });
@@ -24,9 +24,12 @@ export async function bulkCreateUsers(employees) {
   return result.data || result;
 }
 
-export const sendTestNotification = payload => post('admin/send-test-notification', payload);
+export const sendTestNotification = payload => apiEnabled('DEVICES') && !payload?.targetUid
+  ? api('/notifications/test', { method: 'POST', body: payload })
+  : post('admin/send-test-notification', payload);
 export const sendEmployeeTestNotification = ({ title, body } = {}) =>
-  post('employee/send-test-notification', { title, body });
+  apiEnabled('DEVICES') ? api('/notifications/test', { method: 'POST', body: { title, body } })
+    : post('employee/send-test-notification', { title, body });
 export const sendEmployeeEventNotification = payload => post('notifications/employee-event', payload);
 export const sendAdminEventNotification = payload => post('notifications/admin-event', payload);
 

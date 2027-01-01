@@ -11,6 +11,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { auth, db, firebaseConfig, getMessagingInstance } from '../firebase/config';
+import { api, apiEnabled } from './api';
 
 const DEVICE_ID_STORAGE_KEY = 'karmic_fcm_device_id';
 
@@ -210,6 +211,14 @@ class NotificationService {
         }
 
         const deviceId = this.getOrCreateDeviceId();
+        if (apiEnabled('DEVICES')) {
+          // Serialize logout behind registration so a late POST cannot recreate the device.
+          this.deviceWrite = api('/notifications/devices', {
+            method: 'POST', body: { deviceId, token }, timeout: 8000
+          });
+          await this.deviceWrite;
+          return isCurrent() ? token : null;
+        }
         const tokenRef = doc(db, 'users', uid, 'fcmTokens', deviceId);
         const userAgent =
           typeof navigator !== 'undefined' && navigator.userAgent
@@ -243,7 +252,7 @@ class NotificationService {
 
         return token;
       } catch (error) {
-        console.error('Error saving FCM token to Firestore:', {
+        console.error('Error registering notification device:', {
           code: error?.code || 'unknown',
           message: error?.message || String(error),
         });
@@ -274,6 +283,15 @@ class NotificationService {
     }
 
     try {
+      if (apiEnabled('DEVICES')) {
+        await this.deviceWrite?.catch(() => {});
+        this.deviceWrite = null;
+        if (auth.currentUser?.uid !== uid) return;
+        await api('/notifications/devices/' + encodeURIComponent(deviceId), {
+          method: 'DELETE', timeout: 5000
+        });
+        return;
+      }
       await deleteDoc(doc(db, 'users', uid, 'fcmTokens', deviceId));
     } catch (error) {
       console.warn('Error removing FCM token on logout:', {

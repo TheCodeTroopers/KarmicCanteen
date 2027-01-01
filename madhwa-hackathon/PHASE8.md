@@ -1,6 +1,6 @@
 # Phase 8 resume guide
 
-**Resume at 8F** on `backend/overhaul`. Run `git status -sb` and `git log -3 --oneline` first. Preserve any unfinished edits. Each row is a separately tested local checkpoint for Phase 8 only. Update this file in the same commit as the feature. Use the first pending row after an interruption. Keep Phase 9 on hold until the final verification row passes.
+**Resume at 8G** on `backend/overhaul`. Run `git status -sb` and `git log -3 --oneline` first. Preserve any unfinished edits. Each row is a separately tested local checkpoint for Phase 8 only. Update this file in the same commit as the feature. Use the first pending row after an interruption. Keep Phase 9 on hold until the final verification row passes.
 
 | Module | Work and switch suffix | Status |
 | --- | --- | --- |
@@ -9,7 +9,7 @@
 | 8C | Employee participation and exports — `PARTICIPATION` | Verified locally |
 | 8D | Saved reports, generation and CSV — `REPORTS` | Verified locally |
 | 8E | Admin and employee announcements — `ANNOUNCEMENTS` | Verified locally |
-| 8F | FCM devices, logout and test pushes — `DEVICES` | Pending |
+| 8F | FCM devices, logout and test pushes — `DEVICES` | Verified locally |
 | 8G | Account directory and mutations — `USERS` | Pending |
 | 8H | Session profile and private cache cleanup — `SESSION` | Pending |
 | 8I | Menus, defaults, settings and calendar reads — `MENUS` | Pending |
@@ -48,5 +48,7 @@ From `madhwa-hackathon/frontend` run `node --test tests/*.test.mjs`, `npm run li
 - 8D Chrome fixtures verified a single write per generation in both modes and matching meal and item totals in the CSV blob. API history reads ascending pages to show the newest five.
 
 - 8E Chrome fixtures verified one create and delete each in both modes and the employee notice age filter. No real announcements were published.
+
+- 8F Mocked both device paths for registration, self-test and logout. Verify real FCM delivery on staging.
 
 To resume, ask to continue Phase 8 from the first pending module in `madhwa-hackathon/PHASE8.md` on the same branch.
