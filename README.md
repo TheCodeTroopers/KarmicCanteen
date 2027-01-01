@@ -122,6 +122,7 @@ Development continues on `backend/overhaul`. Vercel remains the production host.
 | 6. Reports and analytics | Express dashboard totals, employee participation, saved daily reports and paginated history. React continues to render PDF, CSV and Excel exports. |
 | 7. Notifications and announcements | Device registration and removal, shared delivery limits, post-commit notifications and announcement APIs. Real-device FCM verification remains pending. |
 | 8. React integration | Global and per-feature API switches. Both modes tested locally in Chrome with Firebase emulators. Staging verification pending. |
+| 9. Ubuntu deployment | [Native systemd and Nginx templates](madhwa-hackathon/deploy/ubuntu/) and release checks prepared. [Staging installation](DEPLOYMENT.md#deploy-to-a-company-server), reboot and rollback tests pending. |
 
 See the [reports API guide](madhwa-hackathon/README.md#standalone-reports-and-analytics-api) for the role matrix, emulator test and steps to reconcile the same meal date across all views. Verify with staging data before switching the React screens.
 

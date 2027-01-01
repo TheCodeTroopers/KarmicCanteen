@@ -52,78 +52,97 @@ The server test command builds `server/dist/`. The web build produces `frontend/
 
 ## Deploy to a company server
 
+### Ubuntu Server prerequisites
+
+Use the [native Ubuntu templates](madhwa-hackathon/deploy/ubuntu/) with systemd and Nginx. Windows development and Vercel require no additional tools. The following commands assume a dedicated staging hostname, a trusted TLS certificate, a deployment account with sudo, and a system-wide Node installation at `/usr/bin/node`. Confirm the Node version matches the build host. Allow inbound HTTP and HTTPS, keep port 5001 on loopback, and permit outbound Firebase connections. This configuration assumes Nginx is the public edge.
+
+Build in a clean staging checkout as an unprivileged user using [Prepare a release](#prepare-a-release). Supply the staging Firebase web settings and set `VITE_USE_BACKEND_API=true` for the full API build. Keep the API origin and all individual overrides blank. Use the same project for the API credentials. Leave the Windows development environment unchanged.
+
+```sh
+node --test deploy/ubuntu/verify.test.mjs
+/usr/bin/node --version
+sudo apt-get update
+sudo apt-get install nginx curl
+getent passwd canteen || sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin canteen
+sudo install -d -m 0755 /srv/canteen/releases
+sudo install -d -m 0700 /etc/canteen
+sudo test -e /etc/canteen/api.env || sudo install -m 0600 deploy/ubuntu/api.env.example /etc/canteen/api.env
+sudoedit /etc/canteen/api.env
+```
+
+Fill both key fields privately. Keep the file root-owned, mode 0600. The service manager supplies the environment to the unprivileged process. Install the service once and repeat when the template changes.
+
+```sh
+sudo install -m 0644 deploy/ubuntu/canteen.service /etc/systemd/system/canteen.service
+sudo systemctl daemon-reload
+```
+
 ### Install the release
 
-1. Provision a staging hostname, trusted TLS certificate, Node.js, Nginx and an unprivileged service user named `canteen`. Allow outbound Firebase access from the server and browsers. Keep port 5001 on loopback.
-2. Create a new directory such as `/srv/canteen/releases/RELEASE_ID`. Copy the **contents** of `frontend/dist/` to its `web/` subdirectory. Copy `server/package.json`, `server/package-lock.json` and the entire `server/dist/` directory into its `server/` subdirectory. Run `npm ci --omit=dev` there. Grant the service read access to the API and Nginx read access to the web files.
-3. Point the `/srv/canteen/current` symbolic link to the new release directory. Record its previous target for rollback. Keep environment files outside the web root.
-4. Create a root-owned `/etc/canteen/api.env` with mode `0600`. Include the runtime credentials described above and the following settings.
+Run this block from `madhwa-hackathon/` on Ubuntu. Use a fresh release directory for each build. Only the static site, compiled server and production dependencies enter the release. Retain the previous directory.
 
-~~~ini
-NODE_ENV=production
-HOST=127.0.0.1
-PORT=5001
-~~~
-
-For a separate API origin, set `CORS_ORIGINS` to the exact allowed web origins, comma-separated without trailing slashes. Build the frontend with `VITE_ADMIN_API_URL` set to the HTTPS API origin without `/api`.
+```sh
+(
+  set -eu
+  id="$(git rev-parse --short HEAD)-$(date -u +%Y%m%dT%H%M%SZ)"
+  release="/srv/canteen/releases/$id"
+  sudo mkdir -m 0755 "$release"
+  sudo install -d -m 0755 "$release/web"
+  sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 0755 "$release/server"
+  sudo cp -R frontend/dist/. "$release/web/"
+  sudo chmod -R a+rX "$release/web"
+  cp server/package.json server/package-lock.json "$release/server/"
+  cp -R server/dist "$release/server/"
+  npm --prefix "$release/server" ci --omit=dev
+  sudo chown -R root:canteen "$release/server"
+  sudo chmod -R u=rwX,g=rX,o= "$release/server"
+  echo "Prepared $release"
+)
+```
 
 ### Start the API
 
-Save this example as `/etc/systemd/system/canteen.service`. Confirm the absolute Node path with `command -v node`.
+Set `release` to the printed path. Record the previous link target and configuration versions in the deployment log. The same block selects a previous release during rollback. Schedule a maintenance window for the brief API restart.
 
-~~~ini
-[Unit]
-Description=Karmic Canteen API
-After=network-online.target
-Wants=network-online.target
+```sh
+release=/srv/canteen/releases/RELEASE_ID
+(
+  set -eu
+  sudo -u canteen test -r "$release/server/dist/src/server.js"
+  sudo -u www-data test -r "$release/web/index.html"
+  sudo systemd-analyze verify /etc/systemd/system/canteen.service
+  readlink /srv/canteen/current || true
+  sudo ln -sT "$release" /srv/canteen/current.next
+  sudo mv -Tf /srv/canteen/current.next /srv/canteen/current
+  sudo systemctl enable canteen
+  sudo systemctl restart canteen
+  curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:5001/api/health
+  curl -fsS --retry 3 http://127.0.0.1:5001/api/v1/ready
+)
+```
 
-[Service]
-User=canteen
-WorkingDirectory=/srv/canteen/current/server
-EnvironmentFile=/etc/canteen/api.env
-ExecStart=/usr/bin/node dist/src/server.js
-Restart=on-failure
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-~~~
-
-~~~sh
-sudo systemctl daemon-reload
-sudo systemctl enable --now canteen
-curl -fsS http://127.0.0.1:5001/api/health
-curl -fsS http://127.0.0.1:5001/api/v1/ready
-~~~
-
-For later releases, switch the link and run `sudo systemctl restart canteen`. Check both probes again.
+If either check fails, inspect `sudo journalctl -u canteen -n 100` and restore the previous release before resuming traffic.
 
 ### Serve HTTPS
 
-Add these directives inside the existing HTTPS `server` block for the canteen hostname. Configure HTTP to redirect to HTTPS. Preserve the `/api/` prefix on the upstream request.
+On first installation copy the site template, replace every `canteen.example.com` and adjust the certificate paths to the host. Preserve the API prefix, worker paths and cache directives. Use a dedicated hostname. Review any existing site with the same name before enabling it.
 
-~~~nginx
-root /srv/canteen/current/web;
-index index.html;
+```sh
+sudo install -m 0644 deploy/ubuntu/canteen.conf /etc/nginx/sites-available/canteen
+sudoedit /etc/nginx/sites-available/canteen
+sudo ln -s /etc/nginx/sites-available/canteen /etc/nginx/sites-enabled/canteen
+sudo nginx -t && sudo systemctl reload nginx
+sudo systemctl enable nginx
+node deploy/ubuntu/verify.mjs https://canteen.example.com
+```
 
-location /api/ {
-    proxy_pass http://127.0.0.1:5001;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-}
+Replace the example URL in the last command. Run that read-only check from a client with a trusted certificate chain after each release, staging reboot and rollback. It checks readiness, unauthenticated and unknown API requests, the React login route, script caching and both service workers. Inspect the HTTP redirect and forwarded headers on staging. The API uses polling.
 
-location /assets/ {
-    try_files $uri =404;
-}
+### Operations and acceptance
 
-location / {
-    try_files $uri $uri/ /index.html;
-    add_header Cache-Control "no-cache";
-}
-~~~
-
-Run `sudo nginx -t` and then `sudo systemctl reload nginx`. Confirm the certificate and hostname from a client device.
+- Monitor the HTTPS probes, Nginx error log, API journal, disk space and certificate expiry. Assign the server administrator responsibility for alerts, certificate renewal and encrypted backups of the site, unit, runtime configuration and release artifacts.
+- Assign a Firebase administrator to own Firestore and Auth backups and test recovery into an isolated project. Reverting binaries leaves Firebase data unchanged.
+- On staging verify automatic startup after a planned reboot. Rehearse a previous release and restore the candidate. Record the commit, configuration versions and probe results. Complete [Phase 8K](madhwa-hackathon/PHASE8.md#finish-8k-on-staging) before production cutover.
 
 ## Verify a release
 

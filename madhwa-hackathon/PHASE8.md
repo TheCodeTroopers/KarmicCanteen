@@ -1,6 +1,6 @@
 # Phase 8 resume guide
 
-**Resume at 8K staging verification** on `backend/overhaul`. Run `git status -sb` and `git log -3 --oneline` first. Preserve any unfinished edits. Keep Phase 9 on hold until the final verification row passes.
+**Resume at 8K staging verification** on `backend/overhaul`. Run `git status -sb` and `git log -3 --oneline` first. Preserve any unfinished edits. Phase 9 preparation has started. Use the [Ubuntu staging procedure](../DEPLOYMENT.md#deploy-to-a-company-server) to provide the host for these checks.
 
 | Module | Work and switch suffix | Status |
 | --- | --- | --- |
@@ -93,4 +93,4 @@ The test serves the current build on loopback in a fresh Chrome profile. After t
 1. Follow the [deployment guide](../DEPLOYMENT.md) with isolated Firebase credentials and HTTPS. Record the build commit and switch values.
 2. Check all roles, account creation and changes, menus, deadlines, single and bulk bookings, edits, cancellation and announcements. Compare participation, report history and downloaded exports for the same date.
 3. Exercise real offline and reconnect behavior with the installed PWA. Switch accounts and verify private data is cleared. Check foreground and background FCM on a registered device and verify logout removes that registration.
-4. Restore the default build and verify existing bookings and role access. Record results here before changing Firestore rules or moving to Phase 9.
+4. Restore the default build and verify existing bookings and role access. Record results here before changing Firestore rules or cutting over production.
