@@ -1450,6 +1450,75 @@
   min-width: 180px;
 }
 
+.history-date-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.history-date-chip:hover {
+  border-color: var(--accent-primary, #1a6dcc);
+  background: #f0f7ff;
+}
+
+.history-date-chip.is-set {
+  border-color: var(--accent-primary, #1a6dcc);
+  background: #eaf3ff;
+}
+
+.history-date-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary, #0f172a);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.history-date-icon {
+  flex-shrink: 0;
+  color: var(--accent-primary, #1a6dcc);
+}
+
+.history-date-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 4px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(26, 109, 204, 0.12);
+  color: var(--accent-primary, #1a6dcc);
+  cursor: pointer;
+}
+
+.history-date-clear:hover {
+  background: rgba(220, 38, 38, 0.15);
+  color: #b91c1c;
+}
+
+.history-date-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .history-search-icon {
   position: absolute;
   left: 10px;

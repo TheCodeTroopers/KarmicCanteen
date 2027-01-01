@@ -137,6 +137,30 @@ const MyOrders = ({
   // Any fetchOrders() triggered during this window is skipped — the optimistic
   // setOrders update is already correct and a stale re-fetch would undo it.
   const cancellingRef = useRef(false);
+  const fromDateRef = useRef(null);
+  const toDateRef = useRef(null);
+
+  const openDatePicker = (ref) => {
+    const input = ref.current;
+    if (!input) return;
+    if (typeof input.showPicker === 'function') {
+      try {
+        input.showPicker();
+        return;
+      } catch {
+        // Fallback below if browser blocks showPicker
+      }
+    }
+    input.focus();
+    input.click();
+  };
+
+  const formatChipDate = (dateStr, label) => {
+    if (!dateStr) return label;
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  };
 
   // Edit Order state
   const [editingOrder, setEditingOrder] = useState(null);
@@ -744,30 +768,79 @@ const MyOrders = ({
               ))}
             </select>
 
-            <input
-              type="date"
-              className="history-date-input"
-              value={dateFrom}
-              max={dateTo || undefined}
-              onChange={(e) => {
-                setDateFrom(e.target.value);
-                setCurrentPage(1);
-              }}
-              aria-label="From date"
-              title="From date"
-            />
-            <input
-              type="date"
-              className="history-date-input"
-              value={dateTo}
-              min={dateFrom || undefined}
-              onChange={(e) => {
-                setDateTo(e.target.value);
-                setCurrentPage(1);
-              }}
-              aria-label="To date"
-              title="To date"
-            />
+            <div className={`history-date-chip ${dateFrom ? 'is-set' : ''}`}>
+              <button
+                type="button"
+                className="history-date-btn"
+                onClick={() => openDatePicker(fromDateRef)}
+                title="Pick start date"
+                aria-label={dateFrom ? `From ${formatChipDate(dateFrom, 'From date')}` : 'Pick From date'}
+              >
+                <CalendarDays size={14} className="history-date-icon" />
+                <span>{dateFrom ? `From: ${formatChipDate(dateFrom, 'From')}` : 'From date'}</span>
+              </button>
+              {dateFrom && (
+                <button
+                  type="button"
+                  className="history-date-clear"
+                  onClick={() => { setDateFrom(''); setCurrentPage(1); }}
+                  aria-label="Clear From date"
+                  title="Clear From date"
+                >
+                  <X size={12} />
+                </button>
+              )}
+              <input
+                ref={fromDateRef}
+                type="date"
+                className="history-date-hidden"
+                value={dateFrom}
+                max={dateTo || undefined}
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={(e) => {
+                  setDateFrom(e.target.value);
+                  setCurrentPage(1);
+                }}
+              />
+            </div>
+
+            <div className={`history-date-chip ${dateTo ? 'is-set' : ''}`}>
+              <button
+                type="button"
+                className="history-date-btn"
+                onClick={() => openDatePicker(toDateRef)}
+                title="Pick end date"
+                aria-label={dateTo ? `To ${formatChipDate(dateTo, 'To date')}` : 'Pick To date'}
+              >
+                <CalendarDays size={14} className="history-date-icon" />
+                <span>{dateTo ? `To: ${formatChipDate(dateTo, 'To')}` : 'To date'}</span>
+              </button>
+              {dateTo && (
+                <button
+                  type="button"
+                  className="history-date-clear"
+                  onClick={() => { setDateTo(''); setCurrentPage(1); }}
+                  aria-label="Clear To date"
+                  title="Clear To date"
+                >
+                  <X size={12} />
+                </button>
+              )}
+              <input
+                ref={toDateRef}
+                type="date"
+                className="history-date-hidden"
+                value={dateTo}
+                min={dateFrom || undefined}
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={(e) => {
+                  setDateTo(e.target.value);
+                  setCurrentPage(1);
+                }}
+              />
+            </div>
 
             <button
               type="button"
