@@ -121,10 +121,11 @@ Development continues on `backend/overhaul`. Vercel remains the production host.
 | 5. Employee bookings | Standalone employee reads, creation, edits, cancellation, bulk preview and execution. Transactions recheck deadlines and availability. Version checks protect against stale edits. |
 | 6. Reports and analytics | Express dashboard totals, employee participation, saved daily reports and paginated history. React continues to render PDF, CSV and Excel exports. |
 | 7. Notifications and announcements | Device registration and removal, shared delivery limits, post-commit notifications and announcement APIs. Real-device FCM verification remains pending. |
+| 8. React integration | Global and per-feature API switches. Both modes tested locally in Chrome with Firebase emulators. Staging verification pending. |
 
 See the [reports API guide](madhwa-hackathon/README.md#standalone-reports-and-analytics-api) for the role matrix, emulator test and steps to reconcile the same meal date across all views. Verify with staging data before switching the React screens.
 
-**Phase 8 in progress** — Use the [module checkpoints and resume guide](madhwa-hackathon/PHASE8.md) to continue on the same branch. `VITE_USE_BACKEND_API=false` preserves the existing deployment by default. Each integrated feature has a separate override. Keep Firestore rules unchanged until staging checks pass.
+Use the [Phase 8 guide](madhwa-hackathon/PHASE8.md) to repeat the Chrome tests and resume at staging verification. For Express staging, set `VITE_USE_BACKEND_API=true` in the frontend build environment. Blank feature overrides inherit this setting. Restart Vite or rebuild and redeploy to apply changes. For Vercel or full rollback, use `false` and clear every override.
 
 ### Resuming development
 
@@ -134,7 +135,7 @@ See the [reports API guide](madhwa-hackathon/README.md#standalone-reports-and-an
 
 The [booking API guide](madhwa-hackathon/README.md#standalone-employee-booking-api) covers the new contracts and isolated transaction test. Live checks used read-only directory, menu and settings requests. Verify booking and account writes on staging before switching callers. The updated browser calendar still needs a staging smoke test. Node may print a `punycode` deprecation warning from a transitive Firebase dependency.
 
-Firestore still serves the browser directly for bookings, menus and reports. Keep the existing access rules in place until the corresponding API and browser migrations are verified. LDAP and database replacement remain deferred.
+The default and rollback modes require direct Firestore access. Keep existing rules in place through staging verification. LDAP and database replacement remain deferred.
 
 ## Repository layout
 

@@ -53,7 +53,7 @@ Set the following variables in the service environment. See [server/.env.example
 | `FIREBASE_WEB_API_KEY` | Required for password setup email delivery. `VITE_FIREBASE_API_KEY` is also accepted. Development can read this public key from the adjacent frontend environment file. |
 | `CORS_ORIGINS` | Optional comma-separated list of exact browser origins without trailing slashes. Production defaults to same-origin access. |
 
-Serve `frontend/dist/` on HTTPS and forward `/api/` to Express without stripping the path. Route other page requests to the SPA. Leave `VITE_ADMIN_API_URL` unset for same-origin use. The frontend still accesses Firebase directly for authentication, Firestore and messaging.
+Serve `frontend/dist/` on HTTPS and forward `/api/` to Express without stripping the path. Route other page requests to the SPA. Leave `VITE_ADMIN_API_URL` unset for same-origin use. Firebase handles sign-in and messaging in both modes. Follow the [Phase 8 guide](PHASE8.md) to switch individual workflows from direct Firestore access and Vercel handlers to Express.
 
 - `GET /api/health` and `GET /api/v1/health` check the running process.
 - `GET /api/v1/ready` checks Firestore access by reading `settings/deadline`. The document may be absent. Successful probes are cached for 15 seconds. A failed probe or a three-second timeout returns HTTP 503.
@@ -74,11 +74,11 @@ Firebase Authentication handles sign-in. Send the current Firebase ID token as `
 | Admin notification tests and events | Admin, super admin |
 | Employee notification tests and events | Employee |
 
-The legacy `student` role maps to `employee`. Missing or unrecognized roles return HTTP 403. A missing, malformed, expired or revoked token or a disabled account returns HTTP 401. The identity endpoints do not create a separate server session. The React app still uses Firebase directly for sign-in and Firestore operations.
+The legacy `student` role maps to `employee`. Missing or unrecognized roles return HTTP 403. A missing, malformed, expired or revoked token or a disabled account returns HTTP 401. The identity endpoints do not create a separate server session. Enable `VITE_USE_BACKEND_SESSION` for React to resolve the signed-in profile through Express.
 
 ## User management API
 
-The versioned routes require a super admin token. They return `{ success: true, data }` on success. The original POST routes continue to support the React dashboard, which still uses Firestore subscriptions for directory reads.
+The versioned routes require a super admin token. They return `{ success: true, data }` on success. With `VITE_USE_BACKEND_USERS=true`, the dashboard uses these routes for paged directory reads and account changes. The default uses Firestore subscriptions and the original POST routes.
 
 | Method and path | Contract |
 | --- | --- |
@@ -95,7 +95,7 @@ Read-only checks against Firebase verified pagination, individual profiles and d
 
 ## Standalone menu and settings API
 
-These endpoints are available on Express. The current React application continues to read and write menus and settings through Firestore. Existing Vercel handlers are unchanged for these features. All supported roles can read. Only the admin role can change menus or settings, consistent with Firestore rules.
+These endpoints are available on Express. Use `VITE_USE_BACKEND_MENUS=true` for calendar, menu and settings requests through Express. Existing Vercel handlers are unchanged for these features. All supported roles can read. Only the admin role can change menus or settings, consistent with Firestore rules.
 
 | Method and path | Contract |
 | --- | --- |
@@ -113,7 +113,7 @@ Sunday is closed. A dated menu overrides recurring defaults on other days. The f
 
 ## Standalone employee booking API
 
-All paths below use the prefix `/api/v1/bookings`. Only employees can access them. Send a Firebase bearer token. The backend derives the owner from that token and uses `mealSelections/{date}/users/{uid}`. These endpoints run on Express. The React app continues using its existing Firestore flow until the frontend migration.
+All paths below use the prefix `/api/v1/bookings`. Only employees can access them. Send a Firebase bearer token. The backend derives the owner from that token and uses `mealSelections/{date}/users/{uid}`. These endpoints run on Express. Enable `VITE_USE_BACKEND_BOOKINGS` for single and bulk bookings, edits, cancellation and order history.
 
 | Method and path | Behavior |
 | --- | --- |
@@ -155,7 +155,7 @@ firebase emulators:exec --only firestore --project demo-canteen-bookings "node -
 
 ## Standalone reports and analytics API
 
-These Express routes require a Firebase bearer token. Prefix each path with `/api/v1`. Use `YYYY-MM-DD` for a meal date. Success responses use `{ success: true, data: ... }`. The current React screens still access Firestore directly. PDF, Excel and CSV rendering stays in React.
+These Express routes require a Firebase bearer token. Prefix each path with `/api/v1`. Use `YYYY-MM-DD` for a meal date. Success responses use `{ success: true, data: ... }`. The corresponding switch suffixes are `ANALYTICS`, `PARTICIPATION` and `REPORTS`. PDF, Excel and CSV rendering stays in React.
 
 | Request | Access | Result |
 | --- | --- | --- |
@@ -181,7 +181,7 @@ firebase emulators:exec --only firestore --project demo-canteen-reports "node --
 
 ## Standalone notifications and announcements API
 
-Use `Authorization: Bearer <Firebase ID token>`. Prefix these Express routes with `/api/v1`. The existing Vercel event endpoints use the same delivery module. The React client still registers its own devices, removes them on logout and manages announcements through Firestore pending Phase 8.
+Use `Authorization: Bearer <Firebase ID token>`. Prefix these Express routes with `/api/v1`. The existing Vercel event endpoints use the same delivery module. Use `VITE_USE_BACKEND_DEVICES` for device registration, logout and test pushes. Use `VITE_USE_BACKEND_ANNOUNCEMENTS` for notices.
 
 | Request | Who | How to use it |
 | --- | --- | --- |
@@ -196,7 +196,7 @@ Use `Authorization: Bearer <Firebase ID token>`. Prefix these Express routes wit
 
 - Devices use `users/{uid}/fcmTokens/{deviceId}`. Only the authenticated user's path is used. Device IDs accept 1–128 letters, digits, underscores or hyphens, excluding reserved Firestore names.
 - Express creates, edits and cancellations notify the employee and kitchen administrators after commit. Bulk saves produce one summary of changed dates. Previews, skipped days and unchanged bookings send nothing. Dated menu publications notify employees and other administrators. Menu deletions and deadline changes notify administrators.
-- The current browser still requests legacy events after direct writes. Stop issuing those requests for each feature when migrating it to the versioned write endpoints. The server checks the stored booking or menu and uses its revision for duplicate prevention. Default menu updates do not broadcast.
+- React requests legacy events only after direct writes. Versioned writes trigger delivery on the server. The server checks the stored booking or menu and uses its revision for duplicate prevention. Default menu updates do not broadcast.
 - `notificationLimits` stores a bounded rolling window per caller and action, shared across instances. Keep this collection server-only. Per minute, allow one test, one deadline reminder, 30 single booking events, five bulk summaries, 15 admin events and five announcements. Direct requests over the limit return HTTP 429. Suppressed delivery leaves committed business data intact.
 - Web pushes use data messages. The foreground listener or messaging worker displays the alert. Delivery retries only explicit transient failures twice. Invalid tokens are removed after confirming the stored token still matches. An uncertain transport failure is not replayed. Delivery is best effort. A crash between commit and delivery can lose an alert.
 
@@ -217,4 +217,4 @@ Configure server and frontend environment variables in Vercel before building. T
 
 The shared core no longer supplies a hardcoded Firebase project or web key. Confirm the Vercel server environment has the correct credentials and `FIREBASE_WEB_API_KEY` or `VITE_FIREBASE_API_KEY` before deploying. Never put service account credentials in a browser variable.
 
-Changes to `firestore.rules` require a separate Firebase deployment. Verify the selected Firebase project before deploying. The emulator script `integration-test.js` references the cancellation callable in `functions/`. Web booking and cancellation write to Firestore directly.
+Changes to `firestore.rules` require a separate Firebase deployment. Verify the selected Firebase project before deploying. The emulator script `integration-test.js` references the cancellation callable in `functions/`. The Phase 8 booking switch selects direct Firestore or Express for web booking and cancellation.

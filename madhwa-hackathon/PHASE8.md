@@ -1,6 +1,6 @@
 # Phase 8 resume guide
 
-**Resume at 8K** on `backend/overhaul`. Run `git status -sb` and `git log -3 --oneline` first. Preserve any unfinished edits. Each row is a separately tested local checkpoint for Phase 8 only. Update this file in the same commit as the feature. Use the first pending row after an interruption. Keep Phase 9 on hold until the final verification row passes.
+**Resume at 8K staging verification** on `backend/overhaul`. Run `git status -sb` and `git log -3 --oneline` first. Preserve any unfinished edits. Keep Phase 9 on hold until the final verification row passes.
 
 | Module | Work and switch suffix | Status |
 | --- | --- | --- |
@@ -15,7 +15,8 @@
 | 8I | Menus, defaults, settings and calendar reads — `MENUS` | Verified locally |
 | 8J | Booking adapter, offline reads, version handling and tests | Verified locally |
 | 8J2 | Switch employee screens together — `BOOKINGS` | Verified locally |
-| 8K | Verify both modes, all roles, exports, reconnect, logout, account switching and rollback | Pending |
+| 8K local | Both modes, all roles, exports, reload, simulated reconnect, logout and account switching | Verified locally |
+| 8K staging | Verify deployed builds, real devices, offline behavior and rollback | Pending |
 
 ## Switch one feature
 
@@ -62,4 +63,22 @@ From `madhwa-hackathon/frontend` run `node --test tests/*.test.mjs`, `npm run li
 
 - 8J2 Chrome fixtures passed in both modes for booking, edit, cancellation, bulk submission and order history. The API path made no legacy notification requests.
 
-To resume, ask to continue Phase 8 from the first pending module in `madhwa-hackathon/PHASE8.md` on the same branch.
+## Repeat the local Chrome test
+
+From `madhwa-hackathon/` use Node 22.12+, Java 21, Firebase CLI and Chrome. Set `CHROME_BIN` if Chrome is outside the standard Windows location or unavailable as `google-chrome` on PATH. Stop other emulators on the configured ports first.
+
+~~~sh
+npm --prefix frontend ci
+npm --prefix server ci
+npm --prefix server test
+firebase emulators:exec --only auth,firestore --project demo-canteen-web "node --test server/tests/emulator/web.test.js"
+~~~
+
+The test bundles React with the frontend installation of esbuild, seeds three demo accounts and runs both Express and legacy workflows in fresh Chrome profiles. It checks a bulk booking, history after reload and an online event, analytics, participation, Excel contents, PDF header, CSV item totals, directory access and logout. It uses local emulators, disables push delivery and bypasses the production service worker.
+
+## Finish 8K on staging
+
+1. Follow the [deployment guide](../DEPLOYMENT.md) with isolated Firebase credentials and HTTPS. Record the build commit and switch values.
+2. Check all roles, account creation and changes, menus, deadlines, single and bulk bookings, edits, cancellation and announcements. Compare participation, report history and downloaded exports for the same date.
+3. Exercise real offline and reconnect behavior with the installed PWA. Switch accounts and verify private data is cleared. Check foreground and background FCM on a registered device and verify logout removes that registration.
+4. Restore the default build and verify existing bookings and role access. Record results here before changing Firestore rules or moving to Phase 9.
