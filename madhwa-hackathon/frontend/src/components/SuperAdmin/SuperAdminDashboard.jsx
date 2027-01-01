@@ -1,5 +1,5 @@
 // src/components/SuperAdmin/SuperAdminDashboard.jsx
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Users,
   Search,
@@ -25,7 +25,9 @@ import {
   onSnapshot
 } from 'firebase/firestore';
 import { db } from '../../firebase/config';
-import adminApi from '../../utils/adminApi';
+import adminApi, { listUsers } from '../../utils/adminApi';
+import { apiEnabled } from '../../utils/api';
+import { pollApi } from '../../utils/pollApi';
 import { DEPARTMENTS } from './departments';
 import EmployeeTable from './EmployeeTable';
 import AddEmployeeModal from './AddEmployeeModal';
@@ -50,7 +52,28 @@ const SuperAdminDashboard = () => {
 
   // Live user directory powers dashboard counts and Admin Management.
   const [actionLoading, setActionLoading] = useState(false);
+  const directory = useRef(null);
   useEffect(() => {
+    if (apiEnabled('USERS')) {
+      const poll = pollApi({
+        interval: 30000,
+        read: listUsers,
+        onData(rows) {
+          const staff = rows.filter(row => ['employee', 'student'].includes(row.role));
+          staff.sort((a, b) => (a.name || a.email).toLowerCase().localeCompare((b.name || b.email).toLowerCase()));
+          setAllUsers(rows);
+          setEmployees(staff);
+          setError(null);
+          setLoading(false);
+        },
+        onError(err) {
+          setError(err.message);
+          setLoading(false);
+        }
+      });
+      directory.current = poll;
+      return poll.stop;
+    }
     const unsubscribe = onSnapshot(
       collection(db, 'users'),
       (snapshot) => {
@@ -92,6 +115,7 @@ const SuperAdminDashboard = () => {
     setActionLoading(true);
     try {
       await adminApi.createUser({ name, email, password: adminForm.password, role: 'admin' });
+      directory.current?.refresh();
       setAdminForm({ name: '', email: '', password: '' });
       setShowAdminForm(false);
       showNotice('success', `Admin account for ${name} created successfully.`);
@@ -107,6 +131,7 @@ const SuperAdminDashboard = () => {
     setActionLoading(true);
     try {
       await adminApi.deleteUser({ uid: adminToRemove.uid });
+      directory.current?.refresh();
       showNotice('success', `Admin ${adminToRemove ? (adminToRemove.name || adminToRemove.email) : ''} removed successfully.`);
       setAdminToRemove(null);
     } catch (err) {
@@ -138,6 +163,7 @@ const SuperAdminDashboard = () => {
 
   // 1. Fetch real employees from Firestore `users` collection where role == 'employee'
   useEffect(() => {
+    if (apiEnabled('USERS')) return;
     setLoading(true);
     setError(null);
 
@@ -232,6 +258,7 @@ const SuperAdminDashboard = () => {
         employeeId: formData.employeeId || '',
         department: formData.department || ''
       });
+      directory.current?.refresh();
 
       showNotice('success', `Employee "${formData.name || formData.email}" successfully created!`);
       setIsAddModalOpen(false);
@@ -249,6 +276,7 @@ const SuperAdminDashboard = () => {
     setActionLoading(true);
     try {
       const summary = await adminApi.bulkCreateUsers(records);
+      directory.current?.refresh();
       if (summary.succeeded > 0) {
         showNotice(
           'success',
@@ -289,6 +317,7 @@ const SuperAdminDashboard = () => {
         employeeId: formData.employeeId,
         department: formData.department
       });
+      directory.current?.refresh();
 
       showNotice('success', `Employee "${formData.name || formData.email}" updated successfully!`);
       setEmployeeToEdit(null);
@@ -319,6 +348,7 @@ const SuperAdminDashboard = () => {
     const target = employees.find((e) => e.id === id);
     try {
       await adminApi.deleteUser({ uid: id });
+      directory.current?.refresh();
 
       if (selectedEmployee?.id === id) {
         setSelectedEmployee(null);
@@ -528,7 +558,7 @@ const SuperAdminDashboard = () => {
                     </div>
                   </td>
                   <td className="td-email">{admin.email || '—'}</td>
-                  <td>{admin.createdAt?.toDate ? admin.createdAt.toDate().toLocaleDateString() : '—'}</td>
+                  <td>{admin.createdAt ? (admin.createdAt.toDate?.() ?? new Date(admin.createdAt)).toLocaleDateString() : '—'}</td>
                   <td className="td-actions">
                     <button
                       type="button"
