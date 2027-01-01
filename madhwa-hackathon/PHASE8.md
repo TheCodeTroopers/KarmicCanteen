@@ -16,11 +16,12 @@
 | 8J | Booking adapter, offline reads, version handling and tests | Verified locally |
 | 8J2 | Switch employee screens together — `BOOKINGS` | Verified locally |
 | 8K local | Both modes, all roles, exports, reload, simulated reconnect, logout and account switching | Verified locally |
+| 8K PWA | Production login shell, API routing during an origin outage and recovery in both modes | Verified locally |
 | 8K staging | Verify deployed builds, real devices, offline behavior and rollback | Pending |
 
 ## Switch one feature
 
-Copy the relevant settings from [frontend/.env.example](frontend/.env.example) into `frontend/.env.local`. Use a staging Firebase project for mutations. The standalone server must target that same project.
+Edit the switches in the ignored `frontend/.env`. On a new checkout copy the relevant settings from [frontend/.env.example](frontend/.env.example). Check for overrides in `.env.local`, mode-specific files and the build environment. Use a staging Firebase project for mutations. The standalone server must target that same project.
 
 ~~~dotenv
 VITE_USE_BACKEND_API=false
@@ -75,6 +76,17 @@ firebase emulators:exec --only auth,firestore --project demo-canteen-web "node -
 ~~~
 
 The test bundles React with the frontend installation of esbuild, seeds three demo accounts and runs both Express and legacy workflows in fresh Chrome profiles. It checks a bulk booking, history after reload and an online event, analytics, participation, Excel contents, PDF header, CSV item totals, directory access and logout. It uses local emulators, disables push delivery and bypasses the production service worker.
+
+## Test the production service worker locally
+
+From `madhwa-hackathon/frontend/`, repeat these commands with the global switch enabled and disabled. Leave individual overrides blank.
+
+~~~sh
+npm run build
+node --test tests/pwa.integration.mjs
+~~~
+
+The test serves the current build on loopback in a fresh Chrome profile. After the production worker activates, the server returns HTTP 503 for app and API requests. Chrome must load the cached login page, pass API navigation through to the server and render login after recovery. This covers the signed-out app shell. Signed-in offline data and real push delivery still require staging checks.
 
 ## Finish 8K on staging
 
