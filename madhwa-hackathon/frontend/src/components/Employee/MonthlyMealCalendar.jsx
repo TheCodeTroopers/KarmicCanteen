@@ -1,3 +1,4 @@
+import { bookingApiEnabled, bookings } from '../../utils/bookingApi';
 // src/components/Employee/MonthlyMealCalendar.jsx
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { 
@@ -95,7 +96,8 @@ const MonthlyMealCalendar = ({
   const [defaultMenu, setDefaultMenu] = useState(null);
 
   // In-flight read tracking to optimize Firestore reads and eliminate duplicate requests
-  const loadingBookingsRef = useRef(false);
+  const loadingBookingsRef = useRef(null);
+  const [bookingError, setBookingError] = useState(null);
 
   const selectedMonthIndex = viewMonth.month;
 
@@ -252,9 +254,10 @@ const MonthlyMealCalendar = ({
 
   // 3. Fetch employee bookings (optimized read with IndexedDB cache)
   const loadEmployeeBookings = useCallback(async () => {
-    if (!currentUser?.uid || loadingBookingsRef.current) return;
-
-    loadingBookingsRef.current = true;
+    if (!currentUser?.uid) return;
+    loadingBookingsRef.current?.abort();
+    const controller = new AbortController();
+    loadingBookingsRef.current = controller;
     try {
       const datesToScan = new Set();
 
@@ -284,11 +287,12 @@ const MonthlyMealCalendar = ({
       }
 
       const results = {};
+      const lookup = bookingApiEnabled ? await bookings.read(currentUser.uid, datesToScan, controller.signal) : null;
       const promises = Array.from(datesToScan).map(async (dateStr) => {
         try {
           const selectionRef = doc(db, 'mealSelections', dateStr, 'users', currentUser.uid);
           const cacheKey = docCacheKey('mealSelections', dateStr, 'users', currentUser.uid);
-          const res = await getDocWithCache(selectionRef, cacheKey);
+          const res = lookup ? lookup(dateStr) : await getDocWithCache(selectionRef, cacheKey);
 
           if (res.fromCache) setOffline(true);
 
@@ -327,16 +331,23 @@ const MonthlyMealCalendar = ({
       });
 
       await Promise.all(promises);
+      if (controller.signal.aborted) return;
       setBookingsMap(results);
+      setBookingError(null);
     } catch (err) {
+      if (controller.signal.aborted) return;
+      if (bookingApiEnabled) setBookingError(err.message);
       console.error('[MonthlyMealCalendar] Error loading bookings:', err);
-    } finally {
-      loadingBookingsRef.current = false;
     }
   }, [currentUser?.uid, currentYear, selectedMonthIndex, menusMap, todayDate]);
 
   useEffect(() => {
     loadEmployeeBookings();
+    if (bookingApiEnabled) window.addEventListener('online', loadEmployeeBookings);
+    return () => {
+      loadingBookingsRef.current?.abort();
+      window.removeEventListener('online', loadEmployeeBookings);
+    };
   }, [loadEmployeeBookings, refreshTrigger]);
 
   // Month navigation
@@ -378,10 +389,10 @@ const MonthlyMealCalendar = ({
         </div>
       )}
 
-      {error && (
+      {(error || bookingError) && (
         <div className="calendar-error-banner">
           <AlertTriangle size={15} />
-          <span>{error}</span>
+          <span>{error || bookingError}</span>
           <button
             type="button"
             className="btn-retry"

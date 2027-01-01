@@ -1,3 +1,4 @@
+import { bookingApiEnabled, bookings } from '../../utils/bookingApi';
 // src/components/Employee/MyOrders.jsx
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { doc, setDoc } from 'firebase/firestore';
@@ -163,11 +164,12 @@ const MyOrders = ({
         datesToScan.push(getLocalDateString(d));
       }
 
+      const lookup = bookingApiEnabled ? await bookings.read(uid, datesToScan) : null;
       const fetchPromises = datesToScan.map(async (dateStr) => {
         try {
           const docRef = doc(db, 'mealSelections', dateStr, 'users', uid);
           const cacheKey = docCacheKey('mealSelections', dateStr, 'users', uid);
-          const result = await getDocWithCache(docRef, cacheKey);
+          const result = lookup ? lookup(dateStr) : await getDocWithCache(docRef, cacheKey);
 
           if (result.fromCache) {
             setOffline(true);
@@ -232,6 +234,10 @@ const MyOrders = ({
   // Initial load and when the user changes
   useEffect(() => {
     fetchOrders();
+    if (!bookingApiEnabled) return;
+    const refresh = () => fetchOrders();
+    window.addEventListener('online', refresh);
+    return () => window.removeEventListener('online', refresh);
   }, [fetchOrders]);
 
   // Explicit refresh requested by the parent (e.g. after saving new selections)
@@ -345,14 +351,18 @@ const MyOrders = ({
 
       // All meals become false so no report counts a cancelled order;
       // what was booked is kept in cancelledMeals for the history.
-      const cancelledDoc = buildCancelledPayload(order.rawDoc || {}, {
+      let cancelledDoc = buildCancelledPayload(order.rawDoc || {}, {
         uid: currentUser.uid,
         email: currentUser.email || '',
         dateStr: order.date
       });
 
-      await setDoc(selectionRef, cancelledDoc, { merge: true });
-      await cacheDocument(docCacheKey('mealSelections', order.date, 'users', currentUser.uid), cancelledDoc);
+      if (bookingApiEnabled) {
+        cancelledDoc = await bookings.save(currentUser.uid, order.date, cancelledDoc, order.rawDoc);
+      } else {
+        await setDoc(selectionRef, cancelledDoc, { merge: true });
+        await cacheDocument(docCacheKey('mealSelections', order.date, 'users', currentUser.uid), cancelledDoc);
+      }
 
       // Keep the cancelled order visible in My Orders with 'cancelled' status
       setOrders(prev => prev.map(o => {
@@ -372,7 +382,7 @@ const MyOrders = ({
       }));
 
       // Tell admins about the cancellation (best effort)
-      sendEmployeeEventNotification({
+      if (!bookingApiEnabled) sendEmployeeEventNotification({
         type: 'meal_cancelled',
         date: order.date,
         meals: getSelectedMealLabels(cancelledDoc.cancelledMeals)
@@ -395,7 +405,7 @@ const MyOrders = ({
       console.error('[MyOrders] Error cancelling order:', err);
       setBannerMessage({
         type: 'error',
-        text: err?.code === 'permission-denied'
+        text: bookingApiEnabled ? err.message : err?.code === 'permission-denied'
           ? 'Cancellation is closed for this date.'
           : 'Failed to cancel order. Please check your connection and try again.',
       });
@@ -460,7 +470,7 @@ const MyOrders = ({
       const now = new Date();
       const updatedAt = now.toISOString();
 
-      const updatedDoc = {
+      let updatedDoc = {
         ...(editingOrder.rawDoc || {}),
         employeeId: currentUser.uid,
         userId: currentUser.uid,
@@ -476,11 +486,15 @@ const MyOrders = ({
         modified: true,
       };
 
-      await setDoc(selectionRef, updatedDoc);
-      await cacheDocument(
-        docCacheKey('mealSelections', editingOrder.date, 'users', currentUser.uid),
-        updatedDoc
-      );
+      if (bookingApiEnabled) {
+        updatedDoc = await bookings.save(currentUser.uid, editingOrder.date, updatedDoc, editingOrder.rawDoc);
+      } else {
+        await setDoc(selectionRef, updatedDoc);
+        await cacheDocument(
+          docCacheKey('mealSelections', editingOrder.date, 'users', currentUser.uid),
+          updatedDoc
+        );
+      }
 
       const displayMeals = {
         breakfast: updatedDoc.breakfast ? ['Interested'] : [],
@@ -516,7 +530,7 @@ const MyOrders = ({
       console.error('[MyOrders] Error updating meal preferences:', err);
       setBannerMessage({
         type: 'error',
-        text: err?.code === 'permission-denied'
+        text: bookingApiEnabled ? err.message : err?.code === 'permission-denied'
           ? 'Booking for this date is closed.'
           : 'Failed to update meal preferences. Please try again.',
       });
@@ -719,7 +733,6 @@ const MyOrders = ({
             className="slim-show-more"
             onClick={() => {
               setShowExtendedHistory(true);
-              fetchOrders(false, true);
             }}
           >
             Load older orders (last 30 days)

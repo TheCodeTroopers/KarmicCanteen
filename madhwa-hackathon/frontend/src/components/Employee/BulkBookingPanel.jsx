@@ -6,6 +6,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { doc, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { bookingApiEnabled, bookings } from '../../utils/bookingApi';
 import { useAuth } from '../../context/useAuth';
 import { cacheDocument, docCacheKey, getDocWithCache } from '../../utils/indexedDbCache';
 import { formatBulkDate, parseBulkDate } from '../../utils/bulkDate';
@@ -125,6 +126,7 @@ const BulkBookingPanel = ({
 
   // Read the employee's saved bookings for the range
   useEffect(() => {
+    if (bookingApiEnabled) return;
     if (!isOpen || !currentUser?.uid || !dates || dates.length === 0) {
       setExisting({});
       setChecking(false);
@@ -153,8 +155,36 @@ const BulkBookingPanel = ({
   }, [isOpen, currentUser?.uid, dates, reloadKey]);
 
   const anyMealChosen = Object.values(meals).some(Boolean);
+  const [preview, setPreview] = useState(null);
+  const request = useMemo(() => {
+    if (!bookingApiEnabled || !isOpen || !dates?.length || !anyMealChosen) return null;
+    return { from, to, meals, replaceExisting };
+  }, [isOpen, dates, anyMealChosen, from, to, meals, replaceExisting]);
+
+  useEffect(() => {
+    if (!request || !currentUser?.uid) return;
+    const controller = new AbortController();
+    setChecking(true);
+    const timer = setTimeout(async () => {
+      try {
+        const plan = await bookings.preview(currentUser.uid, request, controller.signal);
+        if (!controller.signal.aborted) setPreview({ request, plan, reloadKey });
+      } catch (error) {
+        if (!controller.signal.aborted) setResult({ type: 'error', text: error.message });
+      } finally {
+        if (!controller.signal.aborted) setChecking(false);
+      }
+    }, 200);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [currentUser?.uid, request, reloadKey]);
 
   const plan = useMemo(() => {
+    if (bookingApiEnabled) {
+      return preview?.request === request && preview.reloadKey === reloadKey ? preview.plan : null;
+    }
     if (!dates || dates.length === 0 || !anyMealChosen) return null;
     return planBulkBooking({
       dates,
@@ -164,18 +194,14 @@ const BulkBookingPanel = ({
       existing,
       replaceExisting,
     });
-  }, [dates, meals, anyMealChosen, resolveMenu, deadlineHour, deadlineMinute, existing, replaceExisting]);
+  }, [dates, meals, anyMealChosen, resolveMenu, deadlineHour, deadlineMinute, existing, replaceExisting, preview, request, reloadKey]);
 
   const toggleMeal = (key) => {
     setResult(null);
     setMeals((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleBook = async () => {
-    if (!currentUser || !plan || plan.toBook.length === 0) return;
-    setSaving(true);
-    setResult(null);
-
+  const saveDirectly = async () => {
     const outcomes = await Promise.allSettled(
       plan.toBook.map(async ({ date, meals: dayMeals, isModified }) => {
         const payload = buildBookingPayload({
@@ -195,6 +221,24 @@ const BulkBookingPanel = ({
       .filter((_, i) => outcomes[i].status === 'rejected')
       .map((item) => item.date);
     const bookedCount = plan.toBook.length - failed.length;
+    return { bookedCount, failed };
+  };
+
+  const handleBook = async () => {
+    if (!currentUser || !plan?.toBook.length || saving || checking) return;
+    setSaving(true);
+    setResult(null);
+    let outcome;
+    try {
+      outcome = bookingApiEnabled ? await bookings.bulk(currentUser.uid, request, plan) : await saveDirectly();
+    } catch (error) {
+      setResult({ type: 'error', text: error.message });
+      return;
+    } finally {
+      setSaving(false);
+      setReloadKey(k => k + 1);
+    }
+    const { bookedCount, failed } = outcome;
 
     if (failed.length === 0) {
       setResult({ type: 'success', text: `Booked ${plural(bookedCount, 'day')}.` });
@@ -204,11 +248,9 @@ const BulkBookingPanel = ({
         text: `Booked ${plural(bookedCount, 'day')}. Could not book ${listDays(failed)} — please try those again.`,
       });
     } else {
-      setResult({ type: 'error', text: 'Could not book these days. Please check your connection and try again.' });
+      setResult({ type: 'error', text: 'No days were booked. Review the refreshed preview before retrying.' });
     }
 
-    setSaving(false);
-    setReloadKey((k) => k + 1);
     if (bookedCount > 0) onBooked?.();
   };
 

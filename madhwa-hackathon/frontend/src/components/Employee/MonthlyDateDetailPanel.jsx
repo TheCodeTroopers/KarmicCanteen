@@ -1,3 +1,4 @@
+import { bookingApiEnabled, bookings } from '../../utils/bookingApi';
 // src/components/Employee/MonthlyDateDetailPanel.jsx
 import { useState, useEffect, useMemo } from 'react';
 import { doc, setDoc } from 'firebase/firestore';
@@ -302,7 +303,7 @@ const MonthlyDateDetailPanel = ({
       setSaving(true);
       const selectionRef = doc(db, 'mealSelections', dateStr, 'users', currentUser.uid);
 
-      const payload = buildBookingPayload({
+      let payload = buildBookingPayload({
         uid: currentUser.uid,
         email: currentUser.email || '',
         dateStr,
@@ -310,14 +311,18 @@ const MonthlyDateDetailPanel = ({
         isModified: Boolean(bookingData && bookingData.count > 0)
       });
 
-      await setDoc(selectionRef, payload);
-      await cacheDocument(
-        docCacheKey('mealSelections', dateStr, 'users', currentUser.uid),
-        payload
-      );
+      if (bookingApiEnabled) {
+        payload = await bookings.save(currentUser.uid, dateStr, payload, bookingData?.raw);
+      } else {
+        await setDoc(selectionRef, payload);
+        await cacheDocument(
+          docCacheKey('mealSelections', dateStr, 'users', currentUser.uid),
+          payload
+        );
+      }
 
       showMessage('success', 'Meal preferences saved successfully!');
-      sendEmployeeEventNotification({
+      if (!bookingApiEnabled) sendEmployeeEventNotification({
         type: 'meal_submitted',
         date: dateStr,
         meals: selectedMealLabels
@@ -332,7 +337,7 @@ const MonthlyDateDetailPanel = ({
       console.error('[MonthlyDateDetailPanel] Error saving booking:', err);
       showMessage(
         'error',
-        err?.code === 'permission-denied'
+        bookingApiEnabled ? err.message : err?.code === 'permission-denied'
           ? 'Booking for this date is closed.'
           : 'Failed to save booking. Please try again.'
       );
@@ -362,24 +367,28 @@ const MonthlyDateDetailPanel = ({
 
       // All meals become false so no report counts a cancelled order;
       // what was booked is kept in cancelledMeals for the history.
-      const cancelledPayload = buildCancelledPayload(bookingData?.raw || {}, {
+      let cancelledPayload = buildCancelledPayload(bookingData?.raw || {}, {
         uid: currentUser.uid,
         email: currentUser.email || '',
         dateStr
       });
 
-      await setDoc(selectionRef, cancelledPayload, { merge: true });
+      if (bookingApiEnabled) {
+        cancelledPayload = await bookings.save(currentUser.uid, dateStr, cancelledPayload, bookingData?.raw);
+      } else {
+        await setDoc(selectionRef, cancelledPayload, { merge: true });
 
-      await cacheDocument(
-        docCacheKey('mealSelections', dateStr, 'users', currentUser.uid),
-        cancelledPayload
-      );
+        await cacheDocument(
+          docCacheKey('mealSelections', dateStr, 'users', currentUser.uid),
+          cancelledPayload
+        );
+      }
 
       setMealChoices(createEmptyMealChoices());
       setShowCancelConfirm(false);
       showMessage('success', 'Booking cancelled successfully.');
 
-      sendEmployeeEventNotification({
+      if (!bookingApiEnabled) sendEmployeeEventNotification({
         type: 'meal_cancelled',
         date: dateStr,
         meals: getSelectedMealLabels(cancelledPayload.cancelledMeals)

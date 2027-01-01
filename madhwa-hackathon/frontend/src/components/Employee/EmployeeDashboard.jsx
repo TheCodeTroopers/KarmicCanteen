@@ -1,3 +1,4 @@
+import { bookingApiEnabled, bookings } from '../../utils/bookingApi';
 // src/components/Employee/EmployeeDashboard.jsx
 // Simple employee home: slim header (deadline + notifications bell), a strip
 // for tomorrow's booking, a one-month calendar and My Orders.
@@ -134,10 +135,12 @@ const EmployeeDashboard = () => {
     if (!currentUser) return;
     const dateStr = getTomorrowDate();
     try {
-      const { data, exists, fromCache } = await getDocWithCache(
-        doc(db, 'mealSelections', dateStr, 'users', currentUser.uid),
-        docCacheKey('mealSelections', dateStr, 'users', currentUser.uid)
-      );
+      const { data, exists, fromCache } = bookingApiEnabled
+        ? (await bookings.read(currentUser.uid, [dateStr]))(dateStr)
+        : await getDocWithCache(
+          doc(db, 'mealSelections', dateStr, 'users', currentUser.uid),
+          docCacheKey('mealSelections', dateStr, 'users', currentUser.uid)
+        );
       if (fromCache) setOffline(true);
       if (exists && data && !isCancelledSelection(data)) {
         const labels = getSelectedMealLabels(getMealChoicesFromSelection(data));
@@ -152,6 +155,9 @@ const EmployeeDashboard = () => {
 
   useEffect(() => {
     loadTomorrowBooking();
+    if (!bookingApiEnabled) return;
+    window.addEventListener('online', loadTomorrowBooking);
+    return () => window.removeEventListener('online', loadTomorrowBooking);
   }, [loadTomorrowBooking, ordersRefreshTrigger, tomorrowStr]);
 
   // Every minute: refresh the countdown, notice midnight, and warn 10 minutes

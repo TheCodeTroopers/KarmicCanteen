@@ -1,6 +1,6 @@
 # Phase 8 resume guide
 
-**Resume at 8J2** on `backend/overhaul`. Run `git status -sb` and `git log -3 --oneline` first. Preserve any unfinished edits. Each row is a separately tested local checkpoint for Phase 8 only. Update this file in the same commit as the feature. Use the first pending row after an interruption. Keep Phase 9 on hold until the final verification row passes.
+**Resume at 8K** on `backend/overhaul`. Run `git status -sb` and `git log -3 --oneline` first. Preserve any unfinished edits. Each row is a separately tested local checkpoint for Phase 8 only. Update this file in the same commit as the feature. Use the first pending row after an interruption. Keep Phase 9 on hold until the final verification row passes.
 
 | Module | Work and switch suffix | Status |
 | --- | --- | --- |
@@ -14,7 +14,7 @@
 | 8H | Session profile and private cache cleanup — `SESSION` | Verified locally |
 | 8I | Menus, defaults, settings and calendar reads — `MENUS` | Verified locally |
 | 8J | Booking adapter, offline reads, version handling and tests | Verified locally |
-| 8J2 | Switch employee screens together — `BOOKINGS` | Pending |
+| 8J2 | Switch employee screens together — `BOOKINGS` | Verified locally |
 | 8K | Verify both modes, all roles, exports, reconnect, logout, account switching and rollback | Pending |
 
 ## Switch one feature
@@ -59,5 +59,7 @@ From `madhwa-hackathon/frontend` run `node --test tests/*.test.mjs`, `npm run li
 - 8I 49 server tests passed. Chrome fixtures verified calendar snapshot reads and one API write each for daily menus, defaults and deadlines. The calendar polls every 60 seconds.
 
 - 8J Adapter tests cover date-range splitting, offline data, versions, conflict handling and one write per action. API reads include historical item names. Screens switch in 8J2.
+
+- 8J2 Chrome fixtures passed in both modes for booking, edit, cancellation, bulk submission and order history. The API path made no legacy notification requests.
 
 To resume, ask to continue Phase 8 from the first pending module in `madhwa-hackathon/PHASE8.md` on the same branch.
