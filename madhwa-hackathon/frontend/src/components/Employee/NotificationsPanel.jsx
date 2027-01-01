@@ -3,7 +3,7 @@
 // "turn on notifications" prompt, so they don't crowd the main page.
 import { useState, useEffect, useRef } from 'react';
 import { collection, getDocs, query, where, orderBy, limit } from 'firebase/firestore';
-import { db } from '../../firebase/config';
+import { auth, db } from '../../firebase/config';
 import { api, apiEnabled } from '../../utils/api';
 import { pollApi } from '../../utils/pollApi';
 import { Bell, Megaphone, X, BellRing } from 'lucide-react';
@@ -12,8 +12,6 @@ import './NotificationsPanel.css';
 // Latest few announcements from the last 30 days
 const MAX_ANNOUNCEMENTS = 5;
 const MAX_AGE_DAYS = 30;
-const DISMISSED_KEY = 'dismissedAnnouncements';
-const SEEN_KEY = 'seenAnnouncements';
 
 const loadIdSet = (key) => {
   try {
@@ -42,6 +40,8 @@ const NotificationsPanel = ({
   testLoading = false,
 }) => {
   const [open, setOpen] = useState(false);
+  const DISMISSED_KEY = 'dismissedAnnouncements:' + auth.currentUser?.uid;
+  const SEEN_KEY = 'seenAnnouncements:' + auth.currentUser?.uid;
   const [announcements, setAnnouncements] = useState([]);
   const [dismissed, setDismissed] = useState(() => loadIdSet(DISMISSED_KEY));
   const [seen, setSeen] = useState(() => loadIdSet(SEEN_KEY));

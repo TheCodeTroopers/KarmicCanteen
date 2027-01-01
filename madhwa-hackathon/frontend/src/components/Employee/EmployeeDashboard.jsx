@@ -152,7 +152,7 @@ const EmployeeDashboard = () => {
         warningShownRef.current = true;
         setShowDeadlineWarning(true);
 
-        const notifiedKey = `karmic_deadline_notified_${nextTomorrow}`;
+        const notifiedKey = `karmic_deadline_notified_${currentUser?.uid}:${nextTomorrow}`;
         let alreadyNotified = false;
         try {
           alreadyNotified = Boolean(localStorage.getItem(notifiedKey));
@@ -176,7 +176,7 @@ const EmployeeDashboard = () => {
     tick();
     const timer = setInterval(tick, 60000);
     return () => clearInterval(timer);
-  }, [deadlineLoaded, deadlineMinutes]);
+  }, [deadlineLoaded, deadlineMinutes, currentUser?.uid]);
 
   // ---------- Notifications ----------
   const scheduleMorningReminder = useCallback(() => {
