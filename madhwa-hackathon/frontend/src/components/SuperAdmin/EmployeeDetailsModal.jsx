@@ -1,60 +1,9 @@
+import { formatAdminDate } from '../../utils/adminDate';
 // src/components/SuperAdmin/EmployeeDetailsModal.jsx
 import { X, User, Mail, IdCard, Building, Calendar, Shield, Clock, Edit3 } from 'lucide-react';
 
 const EmployeeDetailsModal = ({ isOpen, employee, onClose, onEdit }) => {
   if (!isOpen || !employee) return null;
-
-  // 5. Format createdAt as a readable date. Show "Not available" if missing.
-  const formatAccountDate = (dateVal) => {
-    if (!dateVal) return 'Not available';
-
-    try {
-      // Handle Firestore Timestamp object (has .toDate())
-      if (typeof dateVal?.toDate === 'function') {
-        const d = dateVal.toDate();
-        return d.toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric'
-        });
-      }
-
-      // Handle Firestore timestamp with seconds/nanoseconds
-      if (typeof dateVal?.seconds === 'number') {
-        const d = new Date(dateVal.seconds * 1000);
-        return d.toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric'
-        });
-      }
-
-      // Handle standard Date object
-      if (dateVal instanceof Date) {
-        if (isNaN(dateVal.getTime())) return 'Not available';
-        return dateVal.toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric'
-        });
-      }
-
-      // Handle string format (ISO string)
-      if (typeof dateVal === 'string' && dateVal.trim() !== '') {
-        const d = new Date(dateVal);
-        if (isNaN(d.getTime())) return 'Not available';
-        return d.toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric'
-        });
-      }
-    } catch (err) {
-      console.warn('Error formatting date:', err);
-    }
-
-    return 'Not available';
-  };
 
   const getInitials = (name) => {
     if (!name || !name.trim()) return 'E';
@@ -181,7 +130,7 @@ const EmployeeDetailsModal = ({ isOpen, employee, onClose, onEdit }) => {
               </div>
               <div className="details-item-value creation-date-value">
                 <Clock size={14} className="details-clock-icon" />
-                <span>{formatAccountDate(employee.createdAt)}</span>
+                <span>{formatAdminDate(employee.createdAt, 'Not available')}</span>
               </div>
             </div>
           </div>

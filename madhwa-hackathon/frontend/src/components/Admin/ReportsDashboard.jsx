@@ -1,4 +1,6 @@
+import { formatAdminDate } from '../../utils/adminDate';
 // src/components/Admin/ReportsDashboard.jsx
+import AdminDatePicker from './AdminDatePicker';
 import { useState, useEffect, useMemo } from 'react';
 import { collection, getDocs, doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
@@ -338,6 +340,7 @@ const ReportsDashboard = () => {
 
     // Add summary section
     csvRows.push(['SUMMARY']);
+    csvRows.push(['Meal date', formatAdminDate(selectedDate)]);
     csvRows.push(['Total employees', report.totalParticipants || 0]);
     MEAL_SECTIONS.forEach(({ key, label }) => {
       csvRows.push([`${label} Count`, mealCounts[key]]);
@@ -359,7 +362,7 @@ const ReportsDashboard = () => {
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `meal-report-${selectedDate}.csv`;
+    a.download = `meal-report-${formatAdminDate(selectedDate).replaceAll('/', '-')}.csv`;
     a.click();
     window.URL.revokeObjectURL(url);
   };
@@ -367,16 +370,6 @@ const ReportsDashboard = () => {
   const showMessage = (type, text) => {
     setMessage({ type, text });
     setTimeout(() => setMessage({ type: '', text: '' }), 5000);
-  };
-
-  const formatDate = (dateStr) => {
-    const date = new Date(dateStr);
-    return date.toLocaleDateString('en-US', { 
-      weekday: 'long', 
-      month: 'short', 
-      day: 'numeric',
-      year: 'numeric'
-    });
   };
 
   // Older reports have no dinner count
@@ -417,15 +410,8 @@ const goToPreviousPage = () => {
       <div className="report-controls">
         <div className="date-selector">
           <label><Calendar size={16} className="inline-icon" />Select Date</label>
-          <input
-            type="date"
-            disabled={backend && loading}
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-          />
-          <span className="selected-date-display">
-            {selectedDate && formatDate(selectedDate)}
-          </span>
+          <AdminDatePicker label="Select report date" value={selectedDate}
+            onChange={setSelectedDate} disabled={backend && loading} />
         </div>
 
         <div className="control-buttons">
@@ -458,7 +444,7 @@ const goToPreviousPage = () => {
           <div className="empty-state">
             <span className="empty-icon"><BarChart3 size={56} /></span>
             <h3>No Report Available</h3>
-            <p>Generate a report to see meal selection statistics for {formatDate(selectedDate)}</p>
+            <p>Generate a report to see meal selection statistics for {formatAdminDate(selectedDate)}</p>
             <p className="small-text">Click "Generate Report" above to create one</p>
           </div>
         </div>
@@ -627,7 +613,7 @@ const goToPreviousPage = () => {
                 onClick={() => { if (!backend || !loading) setSelectedDate(r.date); }}
               >
                 <div className="report-date">
-                  <strong>{formatDate(r.date)}</strong>
+                  <strong>{formatAdminDate(r.date)}</strong>
                   {/* <span className="date-code">{r.date}</span> */}
                 </div>
                 <div className="report-summary">

@@ -51,18 +51,16 @@ async function book() {
   await signIn('employee');
   await waitFor(() => find('.bulk-open-btn'), 'employee calendar');
   await click('.bulk-open-btn');
-  await waitFor(() => find('#bulk-from'), 'bulk date fields');
-  const from = find('#bulk-from').value;
-  const to = find('#bulk-to');
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(to, from);
-  to.dispatchEvent(new Event('input', { bubbles: true }));
+  await waitFor(() => find('#bulk-from + input')?.value, 'bulk date fields');
+  const from = find('#bulk-from + input').value;
+  await selectDate('#bulk-to + input', from);
   await click('.bulk-meals .booking-pop-meal');
   await click('.bulk-pop .is-primary');
   await waitFor(() => find('.bulk-pop .booking-pop-message.success'), 'save');
   await click('.bulk-pop .is-ghost');
+  await click('a[href="/employee/history"]');
   await waitFor(() => find('.slim-order-row'), 'order history');
-  const [day, month, year] = from.split(/\D/);
-  sessionStorage.setItem('booked', [year.length === 2 ? '20' + year : year, month, day].join('-'));
+  sessionStorage.setItem('booked', from);
   location.reload();
 }
 
@@ -81,7 +79,9 @@ async function run() {
   await signIn('admin');
   await waitFor(() => find('.stat-value')?.textContent === '1', 'analytics');
   await click('a[href="/admin/meal-participation"]');
-  await selectDate('.mpr-date-control input', date);
+  const displayDate = date.split('-').reverse().join('/');
+  await selectDate('.mpr-date-stepper input', date);
+  await waitFor(() => find('.mpr-date-display-btn').textContent.trim() === displayDate, 'participation date');
   await waitFor(() => find('.mpr-summary-card strong')?.textContent.trim().startsWith('1'), 'breakfast count');
   await waitFor(() => document.body.innerText.includes('Test Employee'), 'participation');
   const originalClick = HTMLAnchorElement.prototype.click;
@@ -91,13 +91,24 @@ async function run() {
   const excel = await captureDownload('[title="Download Excel report"]');
   const XLSX = await import('xlsx');
   const workbook = XLSX.read(await excel.arrayBuffer(), { type: 'array' });
+  for (const name of workbook.SheetNames) {
+    const cell = name === 'Summary' ? 'B2' : 'B1';
+    if (workbook.Sheets[name][cell]?.v !== displayDate) throw new Error('Wrong date on ' + name);
+  }
   if (!JSON.stringify(workbook.Sheets).includes('Test Employee')) throw new Error('Missing employee in workbook');
   const pdf = await captureDownload('[title="Download PDF report"]');
   if (await pdf.slice(0, 5).text() !== '%PDF-') throw new Error('Invalid PDF header');
+  const contents = await pdf.text();
+  const pages = contents.match(/\/Type\s*\/Page\b/g)?.length;
+  if (!pages || contents.split('Meal Participation Report | ' + displayDate).length - 1 !== pages) {
+    throw new Error('Expected one dated footer per PDF page');
+  }
   await click('a[href="/admin/reports"]');
   await selectDate('.report-controls input[type=date]', date);
+  await waitFor(() => find('.report-controls .admin-date-picker button').textContent.trim() === displayDate, 'report date');
   await click('.control-buttons .btn-primary');
   const csv = await (await captureDownload('.control-buttons button:nth-child(2)')).text();
+  if (!csv.includes('Meal date,' + displayDate)) throw new Error('Incorrect CSV date');
   if (!csv.includes('Total Meals,1') || !csv.includes('Breakfast,"Bread",1')) throw new Error(csv);
   await click('.navbar-actions button');
   await signIn('super_admin');
