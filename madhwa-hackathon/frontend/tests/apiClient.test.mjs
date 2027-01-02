@@ -9,7 +9,7 @@ test('legacy by default, global opt-in, independent overrides and existing API o
   assert.equal(isApiEnabled(env, 'USERS'), true);
   assert.equal(isApiEnabled({ VITE_USE_BACKEND_USERS: 'true' }, 'USERS'), true);
   assert.equal(apiOrigin({}), '');
-  assert.equal(apiOrigin({ DEV: true }), 'http://localhost:5001');
+  assert.equal(apiOrigin({ DEV: true }), '');
   assert.equal(apiOrigin({ VITE_ADMIN_API_URL: 'https://example.test/' }), 'https://example.test');
 });
 

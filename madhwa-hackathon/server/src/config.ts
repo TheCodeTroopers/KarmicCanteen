@@ -3,8 +3,8 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const localOrigins = [
-  'http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:3000',
-  'http://localhost:5175', 'http://localhost:4173', 'https://karmic-canteen-web.vercel.app'
+  'http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:3000', 'http://localhost:5001',
+  'http://localhost:5175', 'http://localhost:4173', 'https://karmic-canteen-web.vercel.app', 'https://elliptic-stunned-nutmeg.ngrok-free.dev'
 ];
 
 export function parseConfig(env: NodeJS.ProcessEnv) {

@@ -84,7 +84,6 @@ function AppContent() {
   return (
     <Router>
       <div className="app">
-        <PWAPrompt />
         {currentUser && <Navbar />}
 
         <div className="main-content">
@@ -158,6 +157,7 @@ function AppContent() {
 function App() {
   return (
     <AuthProvider>
+      <PWAPrompt />
       <AppContent />
     </AuthProvider>
   );

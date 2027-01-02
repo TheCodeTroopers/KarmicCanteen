@@ -5,7 +5,7 @@ export function isApiEnabled(env, feature) {
 }
 
 export function apiOrigin(env) {
-  return env.VITE_ADMIN_API_URL?.trim().replace(/\/+$/, '') || (env.DEV ? 'http://localhost:5001' : '');
+  return env.VITE_ADMIN_API_URL?.trim().replace(/\/+$/, '') || '';
 }
 
 export class ApiError extends Error {

@@ -9,6 +9,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       injectRegister: null,
+      useCredentials: true,
       devOptions: {
         enabled: false
       },
@@ -97,6 +98,8 @@ export default defineConfig({
         target: 'http://localhost:5001',
         changeOrigin: true
       }
-    }
+    },
+allowedHosts: ['elliptic-stunned-nutmeg.ngrok-free.dev']
+    
   }
 })

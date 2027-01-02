@@ -4,9 +4,28 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
 import { Download, RefreshCw, X, WifiOff, CheckCircle2 } from 'lucide-react';
 import './PWAPrompt.css';
 
+// Capture beforeinstallprompt early in case the browser fires it before PWAPrompt mounts.
+let pendingInstallPrompt = null;
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    pendingInstallPrompt = e;
+  });
+}
+
+const isInstallDismissed = () => {
+  try {
+    return sessionStorage.getItem('pwa_install_dismissed') === 'true';
+  } catch {
+    return false;
+  }
+};
+
 const PWAPrompt = () => {
-  const [deferredPrompt, setDeferredPrompt] = useState(null);
-  const [showInstallBanner, setShowInstallBanner] = useState(false);
+  const [deferredPrompt, setDeferredPrompt] = useState(() => pendingInstallPrompt);
+  const [showInstallBanner, setShowInstallBanner] = useState(
+    () => Boolean(pendingInstallPrompt) && !isInstallDismissed()
+  );
   const [isOnline, setIsOnline] = useState(navigator.onLine);
 
   const {
@@ -29,15 +48,16 @@ const PWAPrompt = () => {
     // Listen for install prompt from browser
     const handleBeforeInstallPrompt = (e) => {
       e.preventDefault();
+      pendingInstallPrompt = e;
       setDeferredPrompt(e);
       // Check if user previously dismissed in this session
-      const dismissed = sessionStorage.getItem('pwa_install_dismissed');
-      if (!dismissed) {
+      if (!isInstallDismissed()) {
         setShowInstallBanner(true);
       }
     };
 
     const handleAppInstalled = () => {
+      pendingInstallPrompt = null;
       setShowInstallBanner(false);
       setDeferredPrompt(null);
       console.log('Karmic Canteen PWA was installed');
@@ -66,6 +86,7 @@ const PWAPrompt = () => {
     if (outcome === 'accepted') {
       console.log('User accepted the PWA install prompt');
     }
+    pendingInstallPrompt = null;
     setDeferredPrompt(null);
     setShowInstallBanner(false);
   };
