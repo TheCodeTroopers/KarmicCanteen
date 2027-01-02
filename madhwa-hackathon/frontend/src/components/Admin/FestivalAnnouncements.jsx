@@ -1,3 +1,4 @@
+import { formatAdminDate } from '../../utils/adminDate';
 import { useState, useEffect } from 'react';
 import { collection, addDoc, getDocs, deleteDoc, doc, query, orderBy, limit } from 'firebase/firestore';
 import { db } from '../../firebase/config';
@@ -99,17 +100,6 @@ const FestivalAnnouncements = () => {
     setTimeout(() => setStatusMessage({ type: '', text: '' }), 5000);
   };
 
-  const formatDate = (dateStr) => {
-    const date = new Date(dateStr);
-    return date.toLocaleString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  };
-
   return (
     <div className="festival-announcements">
       <div className="announcements-header">
@@ -188,7 +178,7 @@ const FestivalAnnouncements = () => {
                 </div>
                 <p className="announcement-message">{announcement.message}</p>
                 <div className="announcement-footer">
-                  <span className="timestamp"><Calendar size={14} className="inline-icon" />{formatDate(announcement.timestamp)}</span>
+                  <span className="timestamp"><Calendar size={14} className="inline-icon" />{formatAdminDate(announcement.timestamp, undefined, true)}</span>
                   <span className="sent-by">Sent by: {announcement.sentBy}</span>
                 </div>
               </div>

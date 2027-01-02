@@ -1,3 +1,4 @@
+import { formatAdminDate } from '../../utils/adminDate';
 // src/components/SuperAdmin/EmployeeTable.jsx
 import { Trash2, UserX, Mail, IdCard, Building, Calendar, Edit3, Ban, CheckCircle2 } from 'lucide-react';
 
@@ -15,38 +16,6 @@ const EmployeeTable = ({ employees, onSelectEmployee, onInitiateEdit, onInitiate
       </div>
     );
   }
-
-  // Format short createdAt date for table column
-  const formatTableDate = (dateVal) => {
-    if (!dateVal) return '—';
-    try {
-      if (typeof dateVal?.toDate === 'function') {
-        return dateVal.toDate().toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'short',
-          day: 'numeric'
-        });
-      }
-      if (typeof dateVal?.seconds === 'number') {
-        return new Date(dateVal.seconds * 1000).toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'short',
-          day: 'numeric'
-        });
-      }
-      const d = new Date(dateVal);
-      if (!isNaN(d.getTime())) {
-        return d.toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'short',
-          day: 'numeric'
-        });
-      }
-    } catch {
-      return '—';
-    }
-    return '—';
-  };
 
   return (
     <div className="employee-table-container">
@@ -119,7 +88,7 @@ const EmployeeTable = ({ employees, onSelectEmployee, onInitiateEdit, onInitiate
               <td className="td-created">
                 <div className="table-cell-icon-text table-date-text">
                   <Calendar size={13} className="cell-icon" />
-                  <span>{formatTableDate(emp.createdAt)}</span>
+                  <span>{formatAdminDate(emp.createdAt)}</span>
                 </div>
               </td>
               <td className="td-actions" onClick={(e) => e.stopPropagation()}>

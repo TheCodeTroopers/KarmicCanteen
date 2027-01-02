@@ -1,3 +1,4 @@
+import { formatAdminDate } from '../../utils/adminDate';
 // src/components/SuperAdmin/SuperAdminDashboard.jsx
 import { useState, useEffect, useMemo, useRef } from 'react';
 import {
@@ -601,7 +602,7 @@ const SuperAdminDashboard = () => {
                       {inactive ? 'Inactive' : 'Active'}
                     </span>
                   </td>
-                  <td>{admin.createdAt ? (admin.createdAt.toDate?.() ?? new Date(admin.createdAt)).toLocaleDateString() : '—'}</td>
+                  <td>{formatAdminDate(admin.createdAt)}</td>
                   <td className="td-actions">
                     <button
                       type="button"

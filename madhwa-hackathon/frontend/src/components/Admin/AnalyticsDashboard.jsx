@@ -1,19 +1,15 @@
+import { formatAdminDate } from '../../utils/adminDate';
 // src/components/Admin/AnalyticsDashboard.jsx
+import AdminDatePicker from './AdminDatePicker';
 import { useCallback, useState, useEffect, useRef } from 'react';
 import { api, apiEnabled } from '../../utils/api';
 import { pollApi } from '../../utils/pollApi';
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../../firebase/config';
-import { getNextWorkingDate, parseLocalDate } from '../../utils/dateUtils';
+import { getNextWorkingDate } from '../../utils/dateUtils';
 import { isMealActive } from '../../utils/mealSelectionUtils';
 import { RefreshCw, Users, CheckCircle2, Utensils, Coffee, Soup, Cookie, ChefHat } from 'lucide-react';
 import './AnalyticsDashboard.css';
-
-const formatShortDateLabel = (dateStr) => {
-  const date = parseLocalDate(dateStr);
-  if (!date) return dateStr;
-  return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-};
 
 const polarToCartesian = (cx, cy, r, angleDeg) => {
   const rad = ((angleDeg - 90) * Math.PI) / 180;
@@ -232,22 +228,8 @@ const AnalyticsDashboard = () => {
           <span className="last-updated">Last updated: {formatTime(lastUpdated)}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-            aria-label="Select analytics date"
-            style={{
-              height: '38px',
-              padding: '0 10px',
-              borderRadius: '8px',
-              border: '1px solid #cbd5e1',
-              background: '#ffffff',
-              color: 'var(--text-primary, #0f172a)',
-              font: 'inherit',
-              fontSize: '14px'
-            }}
-          />
+          <AdminDatePicker label="Select analytics date" value={selectedDate}
+            onChange={setSelectedDate} />
           <button 
             className="btn btn-secondary refresh-btn" 
             onClick={backend ? () => poll.current.refresh() : () => fetchAnalytics(selectedDate)}
@@ -276,7 +258,7 @@ const AnalyticsDashboard = () => {
           </div>
           <div className="stat-content">
             <div className="stat-value">{analytics.todayParticipants}</div>
-            <div className="stat-label">Participants · {formatShortDateLabel(selectedDate)}</div>
+            <div className="stat-label">Participants · {formatAdminDate(selectedDate)}</div>
           </div>
         </div>
 
@@ -286,7 +268,7 @@ const AnalyticsDashboard = () => {
           </div>
           <div className="stat-content">
             <div className="stat-value">{analytics.totalMealsOrdered}</div>
-            <div className="stat-label">Meals Ordered · {formatShortDateLabel(selectedDate)}</div>
+            <div className="stat-label">Meals Ordered · {formatAdminDate(selectedDate)}</div>
           </div>
         </div>
       </div>
@@ -310,7 +292,7 @@ const AnalyticsDashboard = () => {
 
       {/* Meal Distribution Chart */}
       <div className="chart-section">
-        <h3>Meal Distribution · {formatShortDateLabel(selectedDate)}</h3>
+        <h3>Meal Distribution · {formatAdminDate(selectedDate)}</h3>
         {(() => {
           const activeName = hoveredMeal ?? selectedMeal;
           const activeItem = activeName ? chartData.find((item) => item.name === activeName) : null;

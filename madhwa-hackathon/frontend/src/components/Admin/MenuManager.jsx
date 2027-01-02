@@ -1,3 +1,5 @@
+import { formatAdminDate } from '../../utils/adminDate';
+import AdminDatePicker from './AdminDatePicker';
 import { api } from '../../utils/api';
 import { menuApiEnabled, datedMenus } from '../../utils/menuApi';
 // src/components/Admin/MenuManager.jsx
@@ -5,7 +7,7 @@ import { useCallback, useState, useEffect } from 'react';
 import { doc, setDoc, getDoc, collection, getDocs, deleteDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { sendAdminEventNotification } from '../../utils/adminApi';
-import { getLocalDateString, getNextWorkingDate, parseLocalDate, isSundayDate, resolveDefaultMenuForDate, WEEKDAY_LABELS, getWeekdayKey } from '../../utils/dateUtils';
+import { getLocalDateString, getNextWorkingDate, isSundayDate, resolveDefaultMenuForDate, WEEKDAY_LABELS, getWeekdayKey } from '../../utils/dateUtils';
 import { Calendar, ClipboardList, Coffee, Soup, Cookie, ChefHat, History, CheckCircle2, AlertTriangle, Info, X, ChevronLeft, ChevronRight, BookmarkPlus } from 'lucide-react';
 import { loadMenuTemplates, saveMenuTemplate, normalizeTemplateMeals } from '../../utils/menuTemplates';
 import './MenuManager.css';
@@ -20,16 +22,6 @@ const fetchDefaultMenuDoc = async () => {
     snap = await getDoc(doc(db, 'dailyStaples', 'config'));
   }
   return snap.exists() ? snap.data() : null;
-};
-
-const formatDate = (dateStr) => {
-  const date = parseLocalDate(dateStr) || new Date(dateStr);
-  return date.toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric'
-  });
 };
 
 const normalizeMenuItem = (item) => {
@@ -131,7 +123,7 @@ const MenuManager = ({ onTemplatesChanged } = {}) => {
           snacks: (data.snacks || []).map(normalizeMenuItem),
           dinner: (data.dinner || []).map(normalizeMenuItem)
         });
-        showMessage('info', `Loaded existing menu for ${formatDate(date)}`);
+        showMessage('info', `Loaded existing menu for ${formatAdminDate(date)}`);
       } else if (isSundayDate(date)) {
         setMenuItems({
           breakfast: [],
@@ -153,7 +145,7 @@ const MenuManager = ({ onTemplatesChanged } = {}) => {
           const dayLabel = dayKey ? WEEKDAY_LABELS[dayKey] : 'Default';
           showMessage(
             'info',
-            `Initialized ${formatDate(date)} from ${dayLabel} default menu. Edit and save to create a date-specific menu.`
+            `Initialized ${formatAdminDate(date)} from ${dayLabel} default menu. Edit and save to create a date-specific menu.`
           );
         } else {
           setMenuItems({
@@ -162,7 +154,7 @@ const MenuManager = ({ onTemplatesChanged } = {}) => {
             snacks: [],
             dinner: []
           });
-          showMessage('info', `Creating new menu for ${formatDate(date)}`);
+          showMessage('info', `Creating new menu for ${formatAdminDate(date)}`);
         }
       }
     } catch (error) {
@@ -310,7 +302,7 @@ const MenuManager = ({ onTemplatesChanged } = {}) => {
 
       showMessage(
         'success',
-        `Menu saved successfully for ${formatDate(selectedDate)}!`
+        `Menu saved successfully for ${formatAdminDate(selectedDate)}!`
       );
 
       if (activeTemplate && templates.some((t) => t.id === activeTemplate.id)) {
@@ -324,7 +316,7 @@ const MenuManager = ({ onTemplatesChanged } = {}) => {
       if (!menuApiEnabled) sendAdminEventNotification({
         type: 'menu_published',
         date: selectedDate,
-        dateLabel: formatDate(selectedDate)
+        dateLabel: formatAdminDate(selectedDate)
       }).catch((err) => {
         console.warn('Menu published push skipped:', err?.message || err);
       });
@@ -339,7 +331,7 @@ const MenuManager = ({ onTemplatesChanged } = {}) => {
   };
 
   const handleDeleteMenu = async (date) => {
-    if (!window.confirm(`Are you sure you want to delete the menu for ${formatDate(date)}?`)) {
+    if (!window.confirm(`Are you sure you want to delete the menu for ${formatAdminDate(date)}?`)) {
       return;
     }
 
@@ -352,7 +344,7 @@ const MenuManager = ({ onTemplatesChanged } = {}) => {
       if (!menuApiEnabled) sendAdminEventNotification({
         type: 'menu_deleted',
         date,
-        dateLabel: formatDate(date)
+        dateLabel: formatAdminDate(date)
       }).catch((err) => {
         console.warn('Menu deleted push skipped:', err?.message || err);
       });
@@ -481,15 +473,8 @@ const goToPreviousPage = () => {
         <div className="editor-header">
           <div className="date-selector">
             <label><Calendar size={16} className="inline-icon" />Select Date</label>
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              min={getLocalDateString()}
-            />
-            <span className="selected-date-display">
-              {selectedDate && formatDate(selectedDate)}
-            </span>
+            <AdminDatePicker label="Select menu date" value={selectedDate}
+            onChange={setSelectedDate} min={getLocalDateString()} />
           </div>
 
           <div className="menu-stats" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
@@ -508,7 +493,7 @@ const goToPreviousPage = () => {
                   if (!tpl) return;
                   setMenuItems(normalizeTemplateMeals(tpl));
                   setActiveTemplate({ id: tpl.id, name: tpl.name });
-                  showMessage('info', `Loaded saved template "${tpl.name}". Click Save Menu to apply to ${formatDate(selectedDate)}.`);
+                  showMessage('info', `Loaded saved template "${tpl.name}". Click Save Menu to apply to ${formatAdminDate(selectedDate)}.`);
                 }}
                 style={{
                   height: '36px',
@@ -846,7 +831,7 @@ const goToPreviousPage = () => {
             {paginatedMenus.map(menu => (
               <div key={menu.date} className="menu-card-small">
                 <div className="menu-card-header">
-                  <h4>{formatDate(menu.date)}</h4>
+                  <h4>{formatAdminDate(menu.date)}</h4>
                   {/* <span className="menu-date-code">{menu.date}</span> */}
                 </div>
                 <div className="menu-summary">

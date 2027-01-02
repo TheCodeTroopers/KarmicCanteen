@@ -43,20 +43,6 @@
     color: var(--text);
   }
   
- .date-selector input[type="date"] {
-    padding: 12px 16px;
-    border: 1px solid #dbe5ef;
-    border-radius: 12px;
-    font-size: 14px;
-    min-width: 220px;
-    background: white;
-    transition: all .3s ease;
-}
-  .selected-date-display {
-    font-size: 13px;
-    color: var(--text-secondary);
-  }
-  
   .menu-stats {
     display: flex;
     gap: 16px;
@@ -565,10 +551,6 @@ box-shadow:0 20px 40px rgba(0,0,0,.08);
       flex-direction: column;
       gap: 16px;
       margin-bottom: 24px;
-    }
-
-    .date-selector input[type="date"] {
-      width: 100%;
     }
 
     .menu-stats {

@@ -1,3 +1,4 @@
+import { formatAdminDate } from '../../utils/adminDate';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
@@ -83,16 +84,7 @@ const MealParticipationReport = () => {
     input.click();
   };
 
-  const formattedSelectedDate = useMemo(() => {
-    const d = parseLocalDate(selectedDate);
-    if (!d) return 'Select date';
-    return d.toLocaleDateString('en-US', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    });
-  }, [selectedDate]);
+  const formattedSelectedDate = formatAdminDate(selectedDate, 'Select date');
 
   const [employees, setEmployees] = useState([]);
   const [selectionsByUser, setSelectionsByUser] = useState({});
@@ -365,7 +357,7 @@ const MealParticipationReport = () => {
     return row;
   });
 
-  const getFileDate = () => selectedDate || 'meal-report';
+  const fileDate = formattedSelectedDate.replaceAll('/', '-');
 
   const downloadExcelReport = async () => {
     if (busy || employees.length === 0) return;
@@ -374,7 +366,7 @@ const MealParticipationReport = () => {
     const workbook = XLSX.utils.book_new();
     const summaryRows = [
       ['Meal Participation Report'],
-      ['Meal date', selectedDate],
+      ['Meal date', formattedSelectedDate],
       ['Total employees', employees.length],
       ['Ordered (at least one meal)', orderedEmployees.length],
       ['Not ordered', notOrderedEmployees.length],
@@ -408,22 +400,25 @@ const MealParticipationReport = () => {
       { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }
     ];
 
-    const orderedSheet = orderedEmployees.length > 0
-      ? XLSX.utils.json_to_sheet(getExportRows(orderedEmployees))
-      : XLSX.utils.aoa_to_sheet([['No employees ordered meals for this date']]);
-    orderedSheet['!cols'] = employeeCols;
-    XLSX.utils.book_append_sheet(workbook, orderedSheet, 'Ordered');
 
-    const notOrderedSheet = notOrderedEmployees.length > 0
-      ? XLSX.utils.json_to_sheet(getExportRows(notOrderedEmployees))
-      : XLSX.utils.aoa_to_sheet([['All employees ordered meals for this date']]);
-    notOrderedSheet['!cols'] = employeeCols;
-    XLSX.utils.book_append_sheet(workbook, notOrderedSheet, 'Not Ordered');
+    const appendEmployees = (name, employees, emptyMessage) => {
+      const sheet = XLSX.utils.aoa_to_sheet([['Meal date', formattedSelectedDate]]);
+      if (employees.length) {
+        XLSX.utils.sheet_add_json(sheet, getExportRows(employees), { origin: 'A2' });
+      } else {
+        XLSX.utils.sheet_add_aoa(sheet, [[emptyMessage]], { origin: 'A2' });
+      }
+      sheet['!cols'] = employeeCols;
+      XLSX.utils.book_append_sheet(workbook, sheet, name);
+    };
+    appendEmployees('Ordered', orderedEmployees, 'No employees ordered meals for this date');
+    appendEmployees('Not Ordered', notOrderedEmployees, 'All employees ordered meals for this date');
 
     MEALS.forEach((meal) => {
       const opted = mealCounts[meal.key]?.opted || [];
       const notOpted = mealCounts[meal.key]?.notOpted || [];
       const aoa = [
+        ['Meal date', formattedSelectedDate],
         [`${meal.label} — Ordered (${opted.length})`],
         ['Employee', 'Employee ID', 'Department', 'Email', 'Selection status'],
         ...(opted.length > 0
@@ -455,7 +450,7 @@ const MealParticipationReport = () => {
       XLSX.utils.book_append_sheet(workbook, sheet, meal.label);
     });
 
-    XLSX.writeFile(workbook, `meal-participation-${getFileDate()}.xlsx`);
+    XLSX.writeFile(workbook, `meal-participation-${fileDate}.xlsx`);
   };
 
   const buildPdfDocument = useCallback(async () => {
@@ -465,7 +460,7 @@ const MealParticipationReport = () => {
     const addFooter = () => {
       pdf.setFontSize(8);
       pdf.text(
-        `Meal Participation Report | ${selectedDate}`,
+        `Meal Participation Report | ${formattedSelectedDate}`,
         14,
         pdf.internal.pageSize.getHeight() - 7
       );
@@ -474,7 +469,7 @@ const MealParticipationReport = () => {
     pdf.setFontSize(17);
     pdf.text('Meal Participation Report', 14, 16);
     pdf.setFontSize(10);
-    pdf.text(`Meal date: ${selectedDate}`, 14, 23);
+    pdf.text(`Meal date: ${formattedSelectedDate}`, 14, 23);
     pdf.text(
       `Total: ${employees.length}  |  Ordered: ${orderedEmployees.length}  |  Not ordered: ${notOrderedEmployees.length}`,
       pageWidth - 14,
@@ -522,8 +517,7 @@ const MealParticipationReport = () => {
       theme: 'grid',
       styles: { fontSize: 7.5, cellPadding: 2 },
       headStyles: { fillColor: [22, 163, 74] },
-      margin: { left: 14, right: 14 },
-      didDrawPage: addFooter
+      margin: { left: 14, right: 14 }
     });
 
     const notOrderedY = pdf.lastAutoTable.finalY + 10;
@@ -546,8 +540,7 @@ const MealParticipationReport = () => {
       theme: 'grid',
       styles: { fontSize: 7.5, cellPadding: 2 },
       headStyles: { fillColor: [100, 116, 139] },
-      margin: { left: 14, right: 14 },
-      didDrawPage: addFooter
+      margin: { left: 14, right: 14 }
     });
 
     MEALS.forEach((meal) => {
@@ -574,8 +567,7 @@ const MealParticipationReport = () => {
         theme: 'grid',
         styles: { fontSize: 8, cellPadding: 2.5 },
         headStyles: { fillColor: [22, 163, 74] },
-        margin: { left: 14, right: 14 },
-        didDrawPage: addFooter
+        margin: { left: 14, right: 14 }
       });
 
       const mealNotOrderedY = pdf.lastAutoTable.finalY + 9;
@@ -596,18 +588,22 @@ const MealParticipationReport = () => {
         theme: 'grid',
         styles: { fontSize: 8, cellPadding: 2.5 },
         headStyles: { fillColor: [100, 116, 139] },
-        margin: { left: 14, right: 14 },
-        didDrawPage: addFooter
+        margin: { left: 14, right: 14 }
       });
     });
 
+    // A page may contain several tables. Add the date once per page.
+    for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
+      pdf.setPage(page);
+      addFooter();
+    }
     return pdf;
-  }, [selectedDate, employees.length, orderedEmployees, notOrderedEmployees, mealCounts, selectionsByUser, getEmployeeMealStatus]);
+  }, [formattedSelectedDate, employees.length, orderedEmployees, notOrderedEmployees, mealCounts, selectionsByUser, getEmployeeMealStatus]);
 
   const downloadPdfReport = async () => {
     if (busy || employees.length === 0) return;
     const pdf = await buildPdfDocument();
-    pdf.save(`meal-participation-${getFileDate()}.pdf`);
+    pdf.save(`meal-participation-${fileDate}.pdf`);
   };
 
   const closePreview = () => {
@@ -801,7 +797,7 @@ const MealParticipationReport = () => {
         {previewTab === 'excel' && (
           <>
             <p className="mpr-preview-meta">
-              <strong>Meal date:</strong> {selectedDate} &nbsp;|&nbsp;{' '}
+              <strong>Meal date:</strong> {formattedSelectedDate} &nbsp;|&nbsp;{' '}
               <strong>Total employees:</strong> {employees.length} &nbsp;|&nbsp;{' '}
               <strong>Ordered:</strong> {orderedEmployees.length} &nbsp;|&nbsp;{' '}
               <strong>Not ordered:</strong> {notOrderedEmployees.length}
